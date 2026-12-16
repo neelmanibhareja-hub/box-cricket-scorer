@@ -325,7 +325,7 @@ const API_TIMEOUT = 12000; // per attempt, reads
 const API_TIMEOUT_FAST = 10000; // per attempt, writes
 const API_ATTEMPTS = 3;          // a write is retried with the SAME client_req_id, so the server applies it once
 // Writes that need the server's answer (ids, innings reset, undo) are never queued for later replay.
-const _noQueueActions = new Set(['create_match','set_toss','start_innings','undo_ball','end_innings','undo_end_innings','delete_match']);
+const _noQueueActions = new Set(['place_bet','set_bets_paused','create_match','set_toss','start_innings','undo_ball','end_innings','undo_end_innings','delete_match']);
 function _newReqId() {
   try { return crypto.randomUUID(); } catch(e) { return Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
 }
@@ -364,10 +364,10 @@ const _offlineQueue = {
   }
 };
 
-const _writeActions = ['record_ball', 'create_match', 'set_toss', 'start_innings', 'set_bowler', 'swap_strike', 'undo_ball', 'add_player', 'rename_player', 'set_avatar', 'delete_match', 'end_innings', 'undo_end_innings', 'retire_batsman', 'add_quick_batsman', 'set_striker'];
+const _writeActions = ['place_bet', 'set_bets_paused', 'record_ball', 'create_match', 'set_toss', 'start_innings', 'set_bowler', 'swap_strike', 'undo_ball', 'add_player', 'rename_player', 'set_avatar', 'delete_match', 'end_innings', 'undo_end_innings', 'retire_batsman', 'add_quick_batsman', 'set_striker'];
 
 let _loaderCount = 0;
-const _silentActions = new Set(['get_state','list_matches','get_scorecard','get_timeline','get_ball_stats','get_match','get_player_profile','list_all_players','verify_access','save_push_subscription','register_user','list_users','get_highlights','save_highlight','get_all_highlights','set_striker','swap_strike','start_live','live_segment','get_live','stop_live','get_bhav','get_grounds','get_analytics','get_ai_odds','set_ai_odds','log_visitor','get_visitors']);
+const _silentActions = new Set(['my_bets','bet_board','get_state','list_matches','get_scorecard','get_timeline','get_ball_stats','get_match','get_player_profile','list_all_players','verify_access','save_push_subscription','register_user','list_users','get_highlights','save_highlight','get_all_highlights','set_striker','swap_strike','start_live','live_segment','get_live','stop_live','get_bhav','get_grounds','get_analytics','get_ai_odds','set_ai_odds','log_visitor','get_visitors']);
 function showLoader() {
   _loaderCount++;
   const el = document.getElementById('global-loader');
@@ -651,7 +651,19 @@ if(!localStorage.getItem('cricket_teams')) {
 }
 
 const app = document.getElementById('app');
-function navigate(h) { window.location.hash = h; }
+function navigate(h) {
+  const to = String(h).replace(/^#/, '');
+  window._navIntent = to;
+  // Setup steps replace each other in history, so a started match sits right after home.
+  const cur = (location.hash || '').replace(/^#/, '').split('/')[0], next = to.split('/')[0];
+  if (_SETUP_PAGES.includes(cur) && (_SETUP_PAGES.includes(next) || next === 'scoring')) { location.replace('#' + to); return; }
+  window.location.hash = h;
+}
+// The phone's back gesture walks the browser history. After a new match that history is
+// home -> setup/teams -> toss -> openers -> scoring, so "back" from scoring used to open the
+// team/players page again. Going back out of a match never returns to its setup pages: it goes home.
+const _SETUP_PAGES = ['setup','quick-setup','score-only','team-draft','toss-only','toss','openers'];
+let _lastPage = '';
 function getRoute() {
   const h = window.location.hash.slice(1)||'home';
   const p = h.split('/');
@@ -720,6 +732,7 @@ function _logVisit(page, param) {
 
 function route() {
   _closeSheets();
+  document.getElementById('bc-pause-pill')?.remove();
   document.body.scrollTop = 0;
   stopAutoSync();
   stopLivePolling();
@@ -727,6 +740,16 @@ function route() {
   stopCamera();
   destroyVisualGame();
   const {page,params} = getRoute();
+  const _hashNow = (location.hash || '').replace(/^#/, '');
+  const _byButton = window._navIntent !== undefined && window._navIntent === _hashNow;
+  window._navIntent = undefined;
+  const _from = _lastPage; _lastPage = page;
+  if (!_byButton && ['scoring','summary','live','scorecard'].includes(_from) && _SETUP_PAGES.includes(page)) {
+    _lastPage = 'home';
+    history.replaceState(null, '', location.pathname + location.search + '#home');
+    renderHome(); _showTabBar(true); _setTab('tab-home');
+    return;
+  }
   const routes = {
     home: renderHome, matches: renderMatches, setup: renderSetup,
     'quick-setup': renderQuickSetup,
@@ -884,8 +907,9 @@ function _hlCategoryChips(matchId, clips) {
   }).join('');
 }
 
-async function renderHighlightsGallery() {
-  app.innerHTML = `
+async function renderHighlightsGallery(target) {
+  if (target) target.innerHTML = '<div id="hl-gallery-body" style="padding:4px 0"><div style="text-align:center;padding:40px;color:var(--text2)">Loading…</div></div>';
+  else app.innerHTML = `
     <div style="background:var(--bar);padding:0 16px;height:48px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:50">
       <button onclick="navigate('home')" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;touch-action:manipulation">←</button>
       <span style="color:#fff;font-weight:900;font-size:18px">🎬 Highlights</span>
@@ -1008,7 +1032,7 @@ const HOME_CSS = `
 .h-sec{display:flex;align-items:baseline;justify-content:space-between;margin:14px 2px 6px}
 .h-sec h2{font-size:15px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;margin:0}
 .h-sec button{background:none;border:0;color:var(--brand-text);font-size:15px;font-weight:700;cursor:pointer;min-height:36px}
-.h-chips{display:flex;gap:8px;overflow-x:auto;padding:10px 12px 4px;scrollbar-width:none}
+.h-chips{flex:none;display:flex;gap:8px;overflow-x:auto;padding:10px 12px 4px;scrollbar-width:none}
 .h-chips button{flex:none;min-height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:15px;font-weight:700;cursor:pointer}
 .h-chips button.on{background:var(--brand);border-color:var(--brand);color:#fff}
 .dark .mc-act button.wa,.dark .mc-status.done{color:#4ade80}.dark .mc-badge.soon{color:#fbbf24;background:rgba(251,191,36,.14)}
@@ -1023,6 +1047,34 @@ const HOME_CSS = `
 .mc-act button{min-height:48px;padding:0 18px;border-radius:12px}
 .h-chips button{min-height:44px}
 .h-start{min-height:56px}
+.h-tabs{flex:none;display:flex;gap:22px;overflow-x:auto;padding:0 14px;background:var(--bar);position:sticky;top:52px;z-index:49;scrollbar-width:none}
+.h-tabs::-webkit-scrollbar,.h-chips::-webkit-scrollbar{display:none}
+.h-tabs button{flex:none;background:none;border:0;border-bottom:3px solid transparent;color:rgba(255,255,255,.62);font-size:16px;font-weight:600;padding:12px 0 11px;min-height:48px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.h-tabs button.on{color:#fff;font-weight:800;border-bottom-color:#4ade80}
+.h-list{display:flex;flex-direction:column;gap:8px}
+.h-row{display:flex;align-items:center;gap:12px;padding:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:14px;cursor:pointer;touch-action:manipulation;text-align:left;width:100%;color:var(--text)}
+.h-ava{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:900;color:#fff;flex:none;overflow:hidden}
+.h-ava img{width:100%;height:100%;object-fit:cover}
+.h-row .nm{font-size:17px;font-weight:800;line-height:1.2}
+.h-row .sub{font-size:14px;color:var(--text2);margin-top:3px;font-variant-numeric:tabular-nums}
+.h-row .rt{margin-left:auto;text-align:right;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+.h-row .rt small{display:block;font-size:12px;font-weight:600;color:var(--text2)}
+.h-search{width:100%;min-height:46px;border-radius:23px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:16px;padding:0 18px;margin:10px 0 8px}
+.h-lb{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:12px}
+.h-lb h3{margin:0;padding:11px 14px;font-size:15px;font-weight:800;border-bottom:1px solid var(--border)}
+.h-lb .r{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--border);font-size:16px;cursor:pointer}
+.h-lb .r:first-of-type{border-top:0}
+.h-lb .r .v{margin-left:auto;font-weight:900;font-variant-numeric:tabular-nums}
+.h-lb .r .k{width:24px;color:var(--text2);font-weight:700}
+.hf-scroll{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none;scroll-snap-type:x mandatory}
+.hf-scroll::-webkit-scrollbar{display:none}
+.hf-tile{flex:none;width:132px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 10px 12px;border-radius:16px;background:var(--bg-card);border:1px solid var(--border);color:var(--text);cursor:pointer;touch-action:manipulation;position:relative}
+.hf-tile .h-ava{width:56px;height:56px;border-radius:16px;font-size:21px}
+.hf-tile b{font-size:15px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+.hf-tile span{font-size:12.5px;color:var(--text2);text-align:center;line-height:1.25}
+.hf-tile strong{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}
+.hf-tile em{position:absolute;top:8px;right:8px;font-style:normal;font-size:10.5px;font-weight:900;color:#78350f;background:#fde68a;padding:2px 6px;border-radius:8px}
+.hf-tile.gold{border-color:#f59e0b;background:linear-gradient(180deg,rgba(245,158,11,.16),var(--bg-card))}
 `;
 function _homeCss() { if(!document.getElementById('home-css')) { const st = document.createElement('style'); st.id = 'home-css'; st.textContent = HOME_CSS; document.head.appendChild(st); } }
 
@@ -1069,6 +1121,7 @@ function _matchCard(m) {
   if (live && m.video) acts.push(`<button class="pri" onclick="event.stopPropagation();window._lvAutoVideo='${id}';navigate('live/${id}')">▶ Watch video</button>`);
   if (live || stale || (fresh && !mine && !admin)) acts.push(`<button${mine || admin ? '' : ' class="pri"'} onclick="event.stopPropagation();navigate('live/${id}')">Watch</button>`);
   if (done) acts.push(`<button onclick="event.stopPropagation();navigate('scorecard/${id}')">Scorecard</button>`);
+  if (done) acts.push(`<button onclick="event.stopPropagation();window._scrollToHeroes=1;navigate('summary/${id}')">MVP</button>`);
   acts.push(`<button class="wa" onclick="event.stopPropagation();shareOnWhatsApp('${label}','','${id}')">Share</button>`);
   if (admin) {
     acts.push('<span class="sp"></span>');
@@ -1104,7 +1157,7 @@ const _byNewest = (a, b) => String(b.created_at || '').localeCompare(String(a.cr
 
 function _homeHeader(title, back) {
   const p = _getUserProfile();
-  return `<div style="background:var(--bar);padding:0 12px;height:52px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:50">
+  return `<div style="flex:none;background:var(--bar);padding:0 12px;height:52px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:50">
     ${back ? `<button onclick="navigate('home')" aria-label="Back" style="background:none;border:0;color:#fff;font-size:22px;min-width:40px;min-height:40px;cursor:pointer">←</button>` : ''}
     <span style="flex:1;color:#fff;font-weight:900;font-size:18px;cursor:pointer" ${back ? '' : 'onclick="_adminTap()"'}>${title}</span>
     ${p && !back ? `<button onclick="showOnboarding()" style="background:rgba(255,255,255,.16);border:0;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:0 10px;border-radius:18px;cursor:pointer">${_escHtml(p.avatar || '')} ${_escHtml(p.name || '')}</button>` : ''}
@@ -1142,25 +1195,71 @@ function _mdCards(list) {
   }).join('') + '</div>';
 }
 
-async function renderHome() {
+// Home: one row of tabs (Matches · Teams · Players · Leaderboard · Highlights), filter pills under Matches.
+let _homeTab = (() => { try { return sessionStorage.getItem('bc_home_tab') || 'matches'; } catch(e) { return 'matches'; } })();
+let _homePill = 'all', _homeTeam = '';
+function _setHomeTab(t) { _homeTab = t; try { sessionStorage.setItem('bc_home_tab', t); } catch(e) {} document.body.scrollTop = 0; renderHome(true); }
+function _setHomePill(p) { _homePill = p; if (p !== 'team') _homeTeam = ''; renderHome(true); }
+function _homeTabsHTML() {
+  const T = [['matches','Matches'],['teams','Teams'],['players','Players'],['leaders','Leaderboard'],['highlights','Highlights']];
+  return '<div class="h-tabs" role="tablist">' + T.map(([k, t]) => `<button data-tab="${k}" class="${_homeTab === k ? 'on' : ''}" onclick="_setHomeTab('${k}')">${t}</button>`).join('') + '</div>';
+}
+const _avaColors = ['#e11d48','#16a34a','#2563eb','#d97706','#7c3aed','#0891b2','#db2777','#65a30d'];
+function _ava(name, img) {
+  if (img) return `<span class="h-ava"><img src="${_escHtml(img)}" alt=""></span>`;
+  const words = String(name || '?').trim().split(/\s+/); const ini = (words[0][0] + (words[1] ? words[1][0] : (words[0][1] || ''))).toUpperCase();
+  let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `<span class="h-ava" style="background:${_avaColors[h % _avaColors.length]}">${_escHtml(ini)}</span>`;
+}
+let _homePlayers = null;
+async function _loadPlayers() { try { const r = await apiCall('list_all_players'); _homePlayers = (r && r.players) || []; } catch(e) { _homePlayers = _homePlayers || []; } return _homePlayers; }
+
+async function renderHome(quick) {
   _homeCss();
-  app.innerHTML = _homeHeader('🏏 Box Cricket') + '<div class="flex-1 flex items-center justify-center flex-col gap-3" style="padding:40px"><div class="spin"></div></div>';
-  const mdP = _loadMatchDays();
-  const ms = await _loadMatches();
-  const mds = await mdP;
-  if (!_stillOn('home')) return;
+  const tab = _homeTab;
+  if (!quick || !state.allMatches) app.innerHTML = _homeHeader('🏏 Box Cricket') + _homeTabsHTML() + '<div class="flex-1 flex items-center justify-center flex-col gap-3" style="padding:40px"><div class="spin"></div></div>';
+  // Match Day cards come from another server: draw the matches at once, add those cards when they arrive
+  if (tab === 'matches' && !quick) _loadMatchDays().then(x => { const changed = JSON.stringify(x) !== JSON.stringify(window._homeMds || []); window._homeMds = x; if (changed && _stillOn('home') && _homeTab === 'matches') renderHome(true); });
+  const ms = (quick && state.allMatches) ? state.allMatches : await _loadMatches();
+  const mds = window._homeMds || [];
+  if (!_stillOn('home') || tab !== _homeTab) return;
+  const wrap = inner => _homeHeader('🏏 Box Cricket') + _homeTabsHTML() + `<div style="flex:1;padding:4px 12px calc(86px + env(safe-area-inset-bottom,0px));background:var(--bg)">${inner}</div>`;
+  if (tab === 'teams') { app.innerHTML = wrap(_homeTeamsHTML(ms)); return; }
+  if (tab === 'players' || tab === 'leaders') {
+    if (!_homePlayers) { app.innerHTML = wrap('<div style="text-align:center;padding:40px"><div class="spin" style="margin:auto"></div></div>'); await _loadPlayers(); if (!_stillOn('home') || tab !== _homeTab) return; }
+    else { const before = JSON.stringify(_homePlayers); _loadPlayers().then(() => {
+      if (!_stillOn('home') || _homeTab !== tab || JSON.stringify(_homePlayers) === before) return;
+      const list = document.getElementById('h-plist'), box = document.querySelector('.h-search');
+      if (tab === 'players' && list) list.innerHTML = _homePlayerRows(_homePlayers, box ? box.value : ''); else renderHome(true); }); }
+    app.innerHTML = wrap(tab === 'players' ? _homePlayersHTML(_homePlayers) : _homeLeadersHTML(_homePlayers));
+    if (tab === 'leaders') fillBettingBoard('bc-ledger');
+    return;
+  }
+  if (tab === 'highlights') { app.innerHTML = wrap('<div id="h-hl"></div>'); renderHighlightsGallery(document.getElementById('h-hl')); return; }
+
+  // ---- Matches ----
   const live = ms.filter(m => m.status === 'live' && !_matchIsStale(m)).sort(_byNewest);
   const soon = ms.filter(m => m.status === 'created' && !_matchNeverStarted(m)).sort(_byNewest);
   const recent = ms.filter(m => m.status === 'completed' || _matchIsStale(m) || _matchNeverStarted(m)).sort(_byNewest);
+  const mine = ms.filter(m => !!_scorerKey(m.match_id)).sort(_byNewest);
   const sec = (title, list, more) => list.length ? `<div class="h-sec"><h2>${title}</h2>${more || ''}</div><div style="display:flex;flex-direction:column;gap:10px">${list.map(_matchCard).join('')}</div>` : '';
+  const pill = (k, t, n) => `<button class="${_homePill === k ? 'on' : ''}" onclick="_setHomePill('${k}')">${t}${n != null ? ' · ' + n : ''}</button>`;
+  const pills = `<div class="h-chips" style="padding:12px 0 4px">${pill('all', 'All')}${pill('live', 'Live', live.length)}${pill('soon', 'Upcoming', soon.length)}${pill('done', 'Played', recent.length)}${pill('mine', 'Mine', mine.length)}${_homeTeam ? `<button class="on" onclick="_setHomePill('all')">${_escHtml(_homeTeam)} ✕</button>` : ''}</div>`;
   const admin = _isAdmin();
-  app.innerHTML = _homeHeader('🏏 Box Cricket') + `
-    <div style="flex:1;padding:4px 12px calc(86px + env(safe-area-inset-bottom,0px));background:var(--bg)">
-      ${_mdCards(mds)}
-      ${ms.length ? '' : `<div class="h-empty"><div style="font-size:44px;margin-bottom:10px">🏏</div><div style="font-size:16px;font-weight:700;color:var(--text)">No matches yet</div><div style="margin-top:4px">Tap + to start your first box cricket match.</div><button class="h-start" onclick="openStartSheet()">Start a match</button></div>`}
+  let body;
+  if (_homePill === 'all') {
+    body = `${_mdCards(mds)}
+      ${ms.length ? '' : `<div class="h-empty"><div style="font-size:44px;margin-bottom:10px">🏏</div><div style="font-size:16px;font-weight:700;color:var(--text)">No matches yet</div><div style="margin-top:4px">Tap + to start your first match</div></div>`}
       ${sec('Live now', live)}
+      <div id="hf-me"></div>
+      <div id="hf-heroes"></div>
       ${sec('Upcoming', soon)}
-      ${sec('Recent results', recent.slice(0, 5), recent.length > 5 ? `<button onclick="navigate('matches')">See all ${recent.length} →</button>` : '')}
+      <div id="hf-leaders"></div>
+      ${sec('Recent results', recent.slice(0, 3), recent.length > 3 ? `<button onclick="_setHomePill('done')">See all ${recent.length} →</button>` : '')}
+      <div id="hf-bets"></div>
+      <div id="hf-teams"></div>
+      <div class="h-sec"><h2>Highlights</h2><button onclick="_setHomeTab('highlights')">Open →</button></div>
+      <button class="h-row" onclick="_setHomeTab('highlights')"><span class="h-ava" style="background:#7c3aed">🎬</span><span><span class="nm" style="display:block">Sixes, wickets and big moments</span><span class="sub" style="display:block">Clips saved from your matches</span></span></button>
       ${renderSeriesCards(ms)}
       ${admin ? `<div class="h-sec"><h2>Admin</h2></div><div style="display:flex;flex-direction:column;gap:8px">
         ${live.length ? `<button onclick="closeAllLiveMatches()" class="h-btn" style="color:#b45309">End all live matches (${live.length})</button>` : ''}
@@ -1168,9 +1267,104 @@ async function renderHome() {
         <button onclick="downloadVisitorsCSV()" class="h-btn">Download visitors (Excel)</button>
         <button onclick="showCrashReports()" class="h-btn">Crash reports from phones</button>
         ${ms.length ? `<button onclick="deleteAllMatches()" class="h-btn" style="color:#dc2626">Delete all matches (${ms.length})</button>` : ''}
-      </div>` : ''}
-      ${renderBettingLedger()}
-    </div>`;
+      </div>` : ''}`;
+  } else {
+    const key = String(_homeTeam || '').toLowerCase();
+    const list = _homePill === 'live' ? live : _homePill === 'soon' ? soon : _homePill === 'done' ? recent : _homePill === 'mine' ? mine
+      : ms.filter(m => [m.team_a, m.team_b].some(t => String(t || '').toLowerCase() === key)).sort(_byNewest);
+    body = list.length ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">${list.map(_matchCard).join('')}</div>`
+      : `<div class="h-empty">${_homePill === 'mine' ? 'No matches scored on this phone yet.' : 'Nothing here yet.'}</div>`;
+  }
+  app.innerHTML = wrap(pills + body);
+  if (_homePill === 'all') _homeFeedFill(ms, recent);
+}
+
+// The rest of the home feed: you, the last match's heroes, the group's leaders, betting points, teams.
+// Each part fills in when its data arrives, so the matches never wait for it.
+async function _homeFeedFill(ms, recent) {
+  const E = _escHtml, set = (id, html) => { const el = document.getElementById(id); if (el && _stillOn('home') && _homeTab === 'matches' && _homePill === 'all') el.innerHTML = html; };
+  set('hf-teams', (() => { const ts = _teamStats(ms).filter(t => t.p > 0).sort((a, b) => (b.w / b.p) - (a.w / a.p) || b.p - a.p).slice(0, 4);
+    return ts.length ? `<div class="h-sec"><h2>Teams in form</h2><button onclick="_setHomeTab('teams')">All teams →</button></div><div class="hf-scroll">` + ts.map(t =>
+      `<button class="hf-tile" onclick="_homeTeam='${E(t.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'"))}';_setHomePill('team')">${_ava(t.name)}<b>${E(t.name)}</b><span>W ${t.w} · L ${t.l}</span></button>`).join('') + '</div>' : ''; })());
+  // heroes of the last finished match
+  const last = recent.find(m => m.status === 'completed');
+  if (last) apiCall('get_scorecard', { match_id: last.match_id }).then(sc => {
+    const top = computeMVP((sc && sc.innings) || []).filter(p => p.pts > 0).slice(0, 5);
+    if (!top.length) return;
+    set('hf-heroes', `<div class="h-sec"><h2>Heroes · ${E(last.team_a)} v ${E(last.team_b)}</h2><button onclick="window._scrollToHeroes=1;navigate('summary/${E(last.match_id)}')">MVP →</button></div><div class="hf-scroll">` +
+      top.map((p, i) => `<button class="hf-tile${i ? '' : ' gold'}" onclick="navigate('profile/${encodeURIComponent(p.name).replace(/'/g, '%27')}')">${_ava(p.name)}${i ? '' : '<em>🏆 POM</em>'}<b>${E(p.name)}</b><span>${E(p.line.split('  ·  ')[0])}</span><strong>${p.pts} pts</strong></button>`).join('') + '</div>');
+  }).catch(() => {});
+  // you + leaders (all-time player numbers)
+  const ps = _homePlayers || await _loadPlayers();
+  const me = _getUserProfile(); const mine = me && me.name && ps.find(p => p.name.toLowerCase() === String(me.name).toLowerCase());
+  if (mine) set('hf-me', `<div class="h-sec"><h2>Your cricket</h2><button onclick="navigate('profile/${encodeURIComponent(mine.name).replace(/'/g, '%27')}')">Profile →</button></div>
+    <button class="h-row" onclick="navigate('profile/${encodeURIComponent(mine.name).replace(/'/g, '%27')}')">${_ava(mine.name, mine.avatar)}<span style="min-width:0;flex:1"><span class="nm" style="display:block">${E(mine.name)}</span>
+    <span class="sub" style="display:block">${mine.matches} matches · best ${mine.best_score} · SR ${mine.balls_faced ? Math.round(mine.runs * 100 / mine.balls_faced) : 0} · ${mine.wickets_taken} wkts</span></span><span class="rt">${mine.runs}<small>runs</small></span></button>`);
+  if (ps.length) {
+    const top = (f, n) => ps.slice().sort((a, b) => f(b) - f(a)).filter(p => f(p) > 0).slice(0, n);
+    const tile = (p, v, lab) => `<button class="hf-tile" onclick="navigate('profile/${encodeURIComponent(p.name).replace(/'/g, '%27')}')">${_ava(p.name, p.avatar)}<b>${E(p.name)}</b><strong>${v}</strong><span>${lab}</span></button>`;
+    const runs = top(p => p.runs, 1)[0], wk = top(p => p.wickets_taken, 1)[0], six = top(p => p.sixes, 1)[0], SR = p => Math.round(p.runs * 100 / p.balls_faced), sr = ps.filter(p => p.balls_faced >= 30).sort((a, b) => SR(b) - SR(a))[0];
+    const tiles = [runs && tile(runs, runs.runs, 'most runs'), six && tile(six, six.sixes, 'most sixes'), wk && tile(wk, wk.wickets_taken, 'most wickets'), sr && tile(sr, SR(sr), 'best strike rate')].filter(Boolean);
+    if (tiles.length) set('hf-leaders', `<div class="h-sec"><h2>Leaders</h2><button onclick="_setHomeTab('leaders')">Leaderboard →</button></div><div class="hf-scroll">${tiles.join('')}</div>`);
+  }
+  // betting points
+  try { const r = await apiCall('bet_board', {}); const all = (r && r.all) || [];
+    if (all.length) set('hf-bets', `<div class="h-sec"><h2>Betting points</h2><button onclick="_setHomeTab('leaders')">All →</button></div><div class="h-lb">` +
+      all.slice(0, 3).map((p, i) => `<div class="r"><span class="k">${['🥇','🥈','🥉'][i]}</span><span>${E(p.name)}</span><span class="v" style="color:#f59e0b">${p.points}</span></div>`).join('') + '</div>');
+  } catch(e) {}
+}
+
+// Teams: every team name that has played, with its record. Tap one to see its matches.
+function _teamStats(ms) {
+  const T = {};
+  ms.forEach(m => {
+    [m.team_a, m.team_b].forEach(t => {
+      if (!t) return; const k = String(t).trim().toLowerCase();
+      const x = T[k] || (T[k] = { name: String(t).trim(), p: 0, w: 0, l: 0, tie: 0, live: 0, last: '' });
+      if (m.status === 'completed') { x.p++; if (!m.winner) x.tie++; else if (String(m.winner).trim().toLowerCase() === k) x.w++; else x.l++; }
+      if (m.status === 'live' && !_matchIsStale(m)) x.live++;
+      if (String(m.created_at || '') > x.last) x.last = String(m.created_at || '');
+    });
+  });
+  return Object.values(T).sort((a, b) => (b.live - a.live) || b.last.localeCompare(a.last));
+}
+function _homeTeamsHTML(ms) {
+  const ts = _teamStats(ms);
+  if (!ts.length) return '<div class="h-empty">Teams show up here after your first match.</div>';
+  return '<div class="h-list" style="margin-top:12px">' + ts.map(t => {
+    const nm = t.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    return `<button class="h-row" onclick="_homeTab='matches';try{sessionStorage.setItem('bc_home_tab','matches')}catch(e){};_homeTeam='${_escHtml(nm)}';_homePill='team';renderHome(true)">${_ava(t.name)}
+      <span style="min-width:0"><span class="nm" style="display:block">${_escHtml(t.name)}${t.live ? ' <span class="mc-badge live" style="font-size:11px">● LIVE</span>' : ''}</span>
+      <span class="sub" style="display:block">Played ${t.p} · Won ${t.w} · Lost ${t.l}${t.tie ? ' · Tied ' + t.tie : ''}</span></span>
+      <span class="rt">${t.p ? Math.round(t.w * 100 / t.p) + '%' : '–'}<small>wins</small></span></button>`;
+  }).join('') + '</div>';
+}
+
+// Players: everyone who has played, with career numbers. Tap for the full profile.
+function _homePlayerRows(ps, q) {
+  const list = ps.filter(p => !q || p.name.toLowerCase().includes(String(q).toLowerCase()));
+  return list.map(p => `<button class="h-row" onclick="navigate('profile/${encodeURIComponent(p.name).replace(/'/g, '%27')}')">${_ava(p.name, p.avatar)}
+      <span style="min-width:0"><span class="nm" style="display:block">${_escHtml(p.name)}</span>
+      <span class="sub" style="display:block">M ${p.matches} · SR ${p.sr} · Wkts ${p.wickets_taken}${p.sixes ? ' · 6s ' + p.sixes : ''}</span></span>
+      <span class="rt">${p.runs}<small>runs</small></span></button>`).join('') || `<div class="h-empty">${q ? 'No player called “' + _escHtml(q) + '”' : 'No players yet.'}</div>`;
+}
+function _homePlayersHTML(ps, q) {
+  q = q != null ? q : (window._homePlayerQ || '');
+  return `<input class="h-search" type="search" placeholder="Search players" value="${_escHtml(q)}" oninput="window._homePlayerQ=this.value;document.getElementById('h-plist').innerHTML=_homePlayerRows(_homePlayers||[],this.value)">` +
+    `<div id="h-plist" class="h-list">${_homePlayerRows(ps, q)}</div>`;
+}
+
+// Leaderboard: the group's top players, and the betting points table.
+function _homeLeadersHTML(ps) {
+  const board = (title, list, val, sub) => !list.length ? '' : `<div class="h-lb"><h3>${title}</h3>` + list.slice(0, 5).map((p, i) =>
+    `<div class="r" onclick="navigate('profile/${encodeURIComponent(p.name).replace(/'/g, '%27')}')"><span class="k">${['🥇','🥈','🥉'][i] || i + 1}</span><span>${_escHtml(p.name)}${sub ? ` <span style="color:var(--text2);font-size:13px">${sub(p)}</span>` : ''}</span><span class="v">${val(p)}</span></div>`).join('') + '</div>';
+  const by = (f, min) => ps.filter(p => !min || min(p)).slice().sort((a, b) => f(b) - f(a));
+  const html = board('🏏 Most runs', by(p => p.runs).filter(p => p.runs > 0), p => p.runs, p => p.balls_faced + ' balls')
+    + board('🎯 Most wickets', by(p => p.wickets_taken * 1000 - (p.runs_conceded || 0)).filter(p => p.wickets_taken > 0), p => p.wickets_taken, p => 'econ ' + p.bowl_eco)
+    + board('💥 Most sixes', by(p => p.sixes).filter(p => p.sixes > 0), p => p.sixes)
+    + board('⚡ Best strike rate', by(p => +p.sr, p => p.balls_faced >= 30), p => p.sr, p => p.runs + ' off ' + p.balls_faced)
+    + board('🔥 Best score', by(p => p.best_score).filter(p => p.best_score > 0), p => p.best_score);
+  return (html || '<div class="h-empty">Leaderboards fill up after a few matches.</div>') + '<div id="bc-ledger" style="margin:0 -16px"></div>';
 }
 
 let _matchesFilter = 'all';
@@ -1740,7 +1934,7 @@ async function renderPlayers() {
         </div>`:''}
         ${players.map(p=>`
           <div class="card rounded-xl p-3 active:scale-[0.98] transition-transform cursor-pointer player-card" data-name="${(p.name||'').toLowerCase()}" style="touch-action:manipulation"
-            onclick="navigate('profile/${encodeURIComponent(p.name)}')">
+            onclick="navigate('profile/${encodeURIComponent(p.name).replace(/'/g, '%27')}')">
             <div class="flex items-center gap-3">
               <div class="w-11 h-11 rounded-full flex items-center justify-center text-xl shrink-0" style="background:var(--bg)">${p.avatar||'\u{1F3CF}'}</div>
               <div class="flex-1 min-w-0">
@@ -1767,6 +1961,23 @@ function filterPlayers() {
   });
 }
 
+// Recent form: the last 6 innings, newest first (27* = not out), plus betting points if this name bets.
+function _profileFormHTML(p) {
+  const inns = [];
+  (p.matches || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).forEach(m => (m.batting || []).forEach(b => inns.push(b)));
+  if (!inns.length) return '';
+  const chip = b => { const big = b.runs >= 30, duck = !b.runs && b.how_out;
+    return `<span style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:52px;height:52px;padding:0 8px;border-radius:14px;font-weight:900;font-size:18px;font-variant-numeric:tabular-nums;background:${big ? '#15803d' : duck ? '#7f1d1d' : 'var(--bg-card)'};color:${big || duck ? '#fff' : 'var(--text)'};border:1px solid var(--border)">${b.runs}${b.how_out ? '' : '*'}<small style="font-size:11px;font-weight:600;opacity:.75">${b.balls}b</small></span>`; };
+  return `<div style="margin-top:14px;text-align:center"><div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--text2);margin-bottom:6px">RECENT FORM</div>
+    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${inns.slice(0, 6).map(chip).join('')}</div></div>`;
+}
+async function _profileBets(name) {
+  let r = null; try { r = await apiCall('bet_board', {}); } catch(e) {}
+  const me = r && (r.all || []).find(x => x.name.toLowerCase() === String(name).toLowerCase());
+  const el = document.getElementById('bc-prof-bets'); if (!el || !me) return;
+  const up = me.points - 1000;
+  el.innerHTML = `<div style="margin-top:10px;font-size:14px;font-weight:700;color:var(--text2)">💰 Betting points <b style="color:#f59e0b">${me.points}</b> <span style="color:${up >= 0 ? '#16a34a' : '#dc2626'}">(${up >= 0 ? '+' : ''}${up})</span></div>`;
+}
 async function renderProfile(playerName) {
   const name = decodeURIComponent(playerName);
   app.innerHTML = `<div class="flex-1 flex items-center justify-center flex-col gap-3"><div class="spin"></div><div class="text-sm" style="color:var(--text2)">Loading…</div></div>`;
@@ -1775,8 +1986,8 @@ async function renderProfile(playerName) {
     const t = p.totals;
     app.innerHTML = `
       <div style="background:var(--bar);padding:0 16px;height:48px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:50;box-shadow:0 2px 8px rgba(208,2,27,0.3)">
-        <button onclick="navigate('players')" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;touch-action:manipulation">\u2190</button>
-        <span style="color:#fff;font-weight:800;font-size:16px;flex:1">${p.name}</span>
+        <button onclick="if(history.length>1)history.back();else navigate('home')" aria-label="Back" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;touch-action:manipulation;min-width:44px;min-height:44px">\u2190</button>
+        <span style="color:#fff;font-weight:800;font-size:16px;flex:1">${_escHtml(p.name)}</span>
       </div>
       <div class="flex-1 overflow-y-auto">
         <!-- Avatar & Name -->
@@ -1784,8 +1995,10 @@ async function renderProfile(playerName) {
           <button onclick="showAvatarPicker('${encodeURIComponent(p.name)}')" class="w-20 h-20 rounded-full flex items-center justify-center text-4xl mb-2 active:scale-95 transition-transform" style="background:var(--bg);touch-action:manipulation">
             ${p.avatar||'\u{1F3CF}'}
           </button>
-          <div class="text-xl font-bold">${p.name}</div>
+          <div class="text-xl font-bold">${_escHtml(p.name)}</div>
           <div class="text-sm" style="color:var(--text2)">${p.matches.length} match${p.matches.length!==1?'es':''}</div>
+          ${_profileFormHTML(p)}
+          <div id="bc-prof-bets"></div>
           <div class="text-xs mt-1" style="color:var(--text2)">Tap avatar to change</div>
         </div>
 
@@ -1899,6 +2112,7 @@ async function renderProfile(playerName) {
           </div>
         </div>
       </div>`;
+    _profileBets(p.name);
   } catch(e) { app.innerHTML = `<div class="p-4">Error: ${e.message}</div>`; }
 }
 
@@ -3493,10 +3707,29 @@ async function refreshScoring(force = true) {
   } catch(e) { return false; }
 }
 
+// Optional for the scorer (More menu): a "Stop bets" button to tap as the bowler runs in. Betting stays
+// shut until the ball is scored, so nobody at the ground can bet on a ball they have already seen land.
+function betsPauseOn() { try { return localStorage.getItem('bc_pause_btn') === '1'; } catch(e) { return false; } }
+function toggleBetsPauseSetting() { localStorage.setItem('bc_pause_btn', betsPauseOn() ? '0' : '1'); showToast(betsPauseOn() ? 'Stop-bets button is ON' : 'Stop-bets button is OFF'); drawScoring(); }
+async function toggleBetsPaused() {
+  const want = !state.bets_paused;
+  state.bets_paused = want; drawScoring();
+  let r = null; try { r = await apiCall('set_bets_paused', { match_id: state.matchId, paused: want }); } catch(e) {}
+  if (r && !r.error) state.bets_paused = !!r.paused; else { state.bets_paused = !want; showToast((r && r.error) || 'Could not reach the server'); }
+  drawScoring();
+}
+function _drawPausePill() { document.getElementById('bc-pause-pill')?.remove(); }   // (old floating version)
+function pauseBtnHTML(compact) {
+  if (!betsPauseOn() || state._scoringMode === 'market') return '';
+  const on = !!state.bets_paused;
+  return '<button id="bc-pause-btn" onclick="toggleBetsPaused()" style="display:block;width:100%;' + (compact ? 'min-height:36px;padding:6px 12px;font-size:13px;' : 'min-height:44px;padding:10px 14px;font-size:14px;margin-top:8px;') +
+    'border-radius:12px;font-weight:800;touch-action:manipulation;cursor:pointer;border:2px solid ' + (on ? '#fca5a5' : '#fbbf24') + ';background:' + (on ? '#7f1d1d' : '#422006') + ';color:' + (on ? '#fecaca' : '#fde68a') + '">' +
+    (on ? '\u23F8 Bets stopped \u2014 the next ball reopens them' : '\u23F8 Stop bets (bowler running in)') + '</button>';
+}
 function drawScoring() {
   if (_lvMarketOn()) { _lvMarketDraw(); return; }   // a viewer's Betting tab: the market draws there, never the scoring screen
   try { bcTrack(); } catch(e) {}
-  try { _drawScoringInner(); if (document.getElementById('gp')) gpFit(); } catch(e) {
+  try { _drawScoringInner(); if (document.getElementById('gp')) gpFit(); _drawPausePill(); } catch(e) {
     console.error('drawScoring error:', e);
     try { _drawScoringInner(); } catch(e2) {
       console.error('drawScoring retry failed:', e2);
@@ -3543,6 +3776,7 @@ function _drawScoringInner() {
       </div>
       <div id="score-more-menu" style="display:none;position:absolute;top:52px;right:12px;z-index:200;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:8px;box-shadow:0 4px 20px rgba(0,0,0,0.2);min-width:180px">
         <button onclick="showAddPlayerModal();document.getElementById('score-more-menu').style.display='none'" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">➕ Add Player</button>
+        <button id="bc-pause-setting" onclick="document.getElementById('score-more-menu').style.display='none';toggleBetsPauseSetting()" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">⏸ Stop-bets button: ${betsPauseOn() ? 'ON' : 'OFF'}</button>
         <button onclick="shareScorerInvite(state.matchId);document.getElementById('score-more-menu').style.display='none'" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">🤝 Invite a co-scorer</button>
         <button onclick="showSetScoreModal();document.getElementById('score-more-menu').style.display='none'" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">✏️ Set Score (mid-match)</button>
         <button onclick="showEditOversModal();document.getElementById('score-more-menu').style.display='none'" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">🔢 Change Overs</button>
@@ -3606,6 +3840,7 @@ function _drawScoringInner() {
       </div>
     </div>
 
+    ${scoringLevel()!=='easy' && state._scoringMode!=='visual' ? '<div class="mx-2 no-print">' + pauseBtnHTML(false) + '</div>' : ''}
     ${scoringLevel()==='easy' ? renderEasyScoring(disabled) : state._scoringMode==='visual' ? renderPlayScoring(disabled) : state._scoringMode==='market' ? renderMarket() : renderQuickScoring(disabled)}
 
     <!-- This Over + Scorecard + Links: hidden when field is active -->
@@ -4591,7 +4826,7 @@ function renderPlayScoring(disabled) {
     '</div>' +
     '<div id="gp-ground">' + svg + '</div>' +
     '<div id="gp-controls">' +
-      '<div class="gp-hint">' + (sel ? 'Now tap the runs — <b>' + sug + '</b> looks right' : 'Dot? Tap <b>0</b>. Runs? Tap where it went, then the runs.') + '</div>' +
+      (betsPauseOn() ? pauseBtnHTML(true) : '<div class="gp-hint">' + (sel ? 'Now tap the runs — <b>' + sug + '</b> looks right' : 'Dot? Tap <b>0</b>. Runs? Tap where it went, then the runs.') + '</div>') +
       '<div class="gp-runs">' + [0, 1, 2, 3, 4, 6].map(runBtn).join('') + '</div>' +
       '<div class="gp-acts">' +
         '<button class="gp-act" ' + disabled + ' onclick="state._gp=null;showWideModal()">Wide</button>' +
@@ -7441,7 +7676,7 @@ function syncFromServer(res) {
   if(!res) return;
   const keys = ['score','onStrike','nonStriker','bowler','thisOver','battingCard','bowlingCard',
     'availableBatsmen','availableBowlers','target','innings','match','battingTeam','bowlingTeam','commonPlayerInfo',
-    'deliveries','lastDelivery'];
+    'deliveries','lastDelivery','bets_paused'];
   keys.forEach(k => { if(res[k]!==undefined) state[k]=res[k]; });
   try { settleNextBallBets(); } catch(e) {}
   // (The old "never let balls go down" guard is gone: the server now commits before answering,
@@ -9256,6 +9491,7 @@ async function renderSummary(matchId) {
               </div>`).join('')}
           </div>`;
         }).join('') : ''}
+        ${renderHeroesSection(inns)}
         ${renderAwardsSection(inns)}
         ${seriesInfo ? `
           <div class="card rounded-xl p-4" onclick="navigate('series/${seriesId}')" style="cursor:pointer;touch-action:manipulation">
@@ -9293,6 +9529,7 @@ async function renderSummary(matchId) {
         </div>
         </div>
       </div>`;
+    if (window._scrollToHeroes) { window._scrollToHeroes = 0; setTimeout(() => document.getElementById('bc-heroes')?.scrollIntoView({ block: 'start' }), 60); }
     window._lastMatchData = { match: m, players: res.players||[], innings: inns };
   } catch(e) { app.innerHTML = `<div class="p-4">Error loading summary</div>`; }
 }
@@ -9599,8 +9836,9 @@ function computeMatchAwards(innings) {
   });
 
   const sortedImpact = Object.entries(impactMap).sort((a,b) => b[1] - a[1]);
-  const pom = sortedImpact[0] ? sortedImpact[0][0] : null;
-  const pomStat = sortedImpact[0] ? _buildAwardStat(sortedImpact[0][0], allBatting, allBowling) : '';
+  const _mvpTop = computeMVP(innings)[0];
+  const pom = _mvpTop ? _mvpTop.name : (sortedImpact[0] ? sortedImpact[0][0] : null);   // Player of the Match = top MVP
+  const pomStat = pom ? _buildAwardStat(pom, allBatting, allBowling) : '';
 
   const bestBat = [...allBatting].sort((a,b) => b.runs - a.runs || a.balls - b.balls)[0];
   const bestBatStat = bestBat ? `${bestBat.runs} (${bestBat.balls}b) ${bestBat.fours?bestBat.fours+'x4 ':''}${bestBat.sixes?bestBat.sixes+'x6':''}` : '';
@@ -9642,14 +9880,144 @@ function _buildAwardStat(name, allBatting, allBowling) {
   return parts.join(' & ') || '';
 }
 
+// MVP points, tuned for box cricket: ~10 runs an over is par (1.67 a ball), sixes are common, and
+// the whole side bats, so a wicket is worth less than in normal cricket.
+//   batting  = runs + 1 per four + 2 per six + half of the runs scored above par for the balls faced
+//   bowling  = 10 per wicket + 1.5 per dot ball + half of the runs saved against par
+//   fielding = 4 per catch, run-out or stumping
+const MVP_PAR = 10 / 6;
+function computeMVP(innings) {
+  const P = {};
+  const get = (name, team) => P[name] || (P[name] = { name, team: team || '', bat: 0, bowl: 0, field: 0, r: 0, b: 0, f4: 0, f6: 0, w: 0, rc: 0, bb: 0, dots: 0, ct: 0 });
+  (innings || []).forEach(inn => {
+    (inn.batting || []).forEach(x => { if (!x.name || !(x.balls > 0 || x.runs > 0)) return; const p = get(x.name, inn.batting_team);
+      p.r += x.runs || 0; p.b += x.balls || 0; p.f4 += x.fours || 0; p.f6 += x.sixes || 0; });
+    (inn.bowling || []).forEach(x => { if (!x.name || !(x.balls > 0)) return; const p = get(x.name, inn.bowling_team);
+      p.w += x.wickets || 0; p.rc += x.runs || 0; p.bb += x.balls || 0; p.dots += x.dots || 0; });
+    (inn.fielding || []).forEach(x => { const p = get(x.name, inn.bowling_team); p.ct += (x.catches || 0) + (x.runouts || 0); });
+  });
+  return Object.values(P).map(p => {
+    p.bat = p.b || p.r ? p.r + p.f4 + 2 * p.f6 + 0.5 * (p.r - MVP_PAR * p.b) : 0;
+    p.bowl = p.bb ? 10 * p.w + 1.5 * p.dots + 0.5 * (MVP_PAR * p.bb - p.rc) : 0;
+    p.field = 4 * p.ct;
+    p.pts = Math.round((p.bat + p.bowl + p.field) * 10) / 10;
+    const bits = [];
+    if (p.b || p.r) bits.push(p.r + (p.b ? ' (' + p.b + ')' : '') + (p.f6 ? ' · ' + p.f6 + '×6' : '') + (p.f4 ? ' · ' + p.f4 + '×4' : ''));
+    if (p.bb) bits.push(p.w + '/' + p.rc + ' (' + formatOvers(p.bb) + ')');
+    if (p.ct) bits.push(p.ct + ' ct/ro');
+    p.line = bits.join('  ·  ');
+    return p;
+  }).sort((a, b) => b.pts - a.pts);
+}
+// ===== SHARE CARDS =====
+// A picture for WhatsApp, drawn on the phone (no server, no upload): the result, or one player's day.
+const _CARD_R = 1080 - 72;   // right edge for right-aligned text on share cards
+function _cardCanvas() { const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; return c; }
+function _cardBase(ctx, title) {
+  const g = ctx.createLinearGradient(0, 0, 1080, 1350); g.addColorStop(0, '#0b3d22'); g.addColorStop(1, '#03140b');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 1080, 1350);
+  ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 2;                 // the net
+  for (let x = -1350; x < 1080; x += 54) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 1350, 1350); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x + 1350, 0); ctx.lineTo(x, 1350); ctx.stroke(); }
+  ctx.fillStyle = '#4ade80'; ctx.font = '800 38px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.textBaseline = 'top';
+  ctx.fillText('🏏  BOX CRICKET', 72, 72);
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '600 32px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillText(title, 72, 128);
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.font = '600 28px -apple-system, Segoe UI, Roboto, sans-serif';
+  ctx.fillText('Scored live · ' + BC_APP_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), 72, 1262);
+}
+function _fit(ctx, text, max, size, weight) { let s = size; do { ctx.font = weight + ' ' + s + 'px -apple-system, Segoe UI, Roboto, sans-serif'; s -= 4; } while (ctx.measureText(text).width > max && s > 20); return text; }
+function _resultCardBlob(md) {
+  const m = md.match || {}, inns = md.innings || [];
+  const c = _cardCanvas(), ctx = c.getContext('2d');
+  _cardBase(ctx, (m.overs || '') + (Number(m.overs) === 1 ? ' over · ' : ' overs · ') + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
+  const first = m.batting_first || (inns[0] && inns[0].batting_team) || m.team_a, second = first === m.team_a ? m.team_b : m.team_a;
+  const innOf = t => inns.find(i => i.batting_team === t) || null;
+  let y = 260;
+  [first, second].forEach(t => {
+    const i = innOf(t), won = m.winner && m.winner === t;
+    ctx.fillStyle = won ? '#fff' : 'rgba(255,255,255,.75)'; _fit(ctx, t, 560, 64, '800'); ctx.fillText(t, 72, y + 20);
+    ctx.textAlign = 'right'; ctx.font = '900 110px -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.fillText(i ? i.total_runs + '/' + i.total_wickets : '–', _CARD_R, y);
+    ctx.font = '600 34px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.6)';
+    if (i) ctx.fillText('(' + formatOvers(i.total_balls) + ' ov)', _CARD_R, y + 116);
+    ctx.textAlign = 'left'; y += 200;
+  });
+  ctx.fillStyle = '#facc15'; _fit(ctx, '🏆 ' + (m.winner ? m.winner + ' won' : 'Match tied'), 936, 64, '900'); ctx.fillText('🏆 ' + (m.winner ? m.winner + ' won' : 'Match tied'), 72, y + 10);
+  const top = computeMVP(inns)[0];
+  if (top) {
+    y += 150;
+    ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(72, y, 936, 250, 28) : ctx.rect(72, y, 936, 250); ctx.fill();
+    ctx.fillStyle = '#fde68a'; ctx.font = '800 30px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillText('PLAYER OF THE MATCH', 112, y + 36);
+    ctx.fillStyle = '#fff'; _fit(ctx, top.name, 856, 72, '900'); ctx.fillText(top.name, 112, y + 84);
+    ctx.fillStyle = '#bbf7d0'; _fit(ctx, top.line, 856, 40, '700'); ctx.fillText(top.line, 112, y + 178);
+  }
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+function _playerCardBlob(md, name) {
+  const p = computeMVP(md.innings || []).find(x => x.name === name); if (!p) return Promise.resolve(null);
+  const m = md.match || {};
+  const c = _cardCanvas(), ctx = c.getContext('2d');
+  _cardBase(ctx, m.team_a + ' vs ' + m.team_b);
+  ctx.fillStyle = '#fff'; _fit(ctx, p.name, 936, 120, '900'); ctx.fillText(p.name, 72, 260);
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; _fit(ctx, p.team, 936, 44, '700'); ctx.fillText(p.team, 72, 410);
+  let y = 520;
+  if (p.b || p.r) {
+    ctx.fillStyle = '#facc15'; ctx.font = '900 200px -apple-system, Segoe UI, Roboto, sans-serif'; const big = String(p.r); ctx.fillText(big, 72, y);
+    const w = ctx.measureText(big).width; ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '700 64px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillText('(' + p.b + ' balls)', 72 + w + 24, y + 110);
+    y += 240; ctx.fillStyle = '#fff'; ctx.font = '700 48px -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.fillText([p.f6 ? p.f6 + (p.f6 === 1 ? ' six' : ' sixes') : '', p.f4 ? p.f4 + (p.f4 === 1 ? ' four' : ' fours') : '', p.b ? 'SR ' + Math.round(p.r * 100 / p.b) : ''].filter(Boolean).join('  ·  '), 72, y); y += 90;
+  }
+  if (p.bb) { ctx.fillStyle = '#86efac'; ctx.font = '800 64px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillText(p.w + '/' + p.rc + '  (' + formatOvers(p.bb) + ' ov)', 72, y); y += 100; }
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(72, 1080, 936, 120);
+  ctx.fillStyle = '#fff'; ctx.font = '800 48px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillText('⭐ ' + p.pts + ' MVP points', 104, 1114);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+async function shareCard(kind, name) {
+  const md = window._lastMatchData; if (!md) { showToast('Open the match first'); return; }
+  const blob = kind === 'player' ? await _playerCardBlob(md, name) : await _resultCardBlob(md);
+  if (!blob) { showToast('Could not make the card'); return; }
+  const fname = (kind === 'player' ? name : (md.match.team_a + '-vs-' + md.match.team_b)).replace(/[^\w-]+/g, '_') + '.png';
+  const file = new File([blob], fname, { type: 'image/png' });
+  const text = kind === 'player' ? '🏏 ' + name + ' today' : '🏏 ' + md.match.team_a + ' vs ' + md.match.team_b;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text }); return; } catch(e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+  showToast('Card saved — send it on WhatsApp');
+}
+function renderHeroesSection(innings) {
+  const mvp = computeMVP(innings).filter(p => p.pts > 0 || p.b > 0 || p.bb > 0);
+  if (!mvp.length) return '';
+  const top = mvp[0], E = _escHtml;
+  return `<div id="bc-heroes" class="space-y-2">
+    <h3 class="text-xs font-bold uppercase tracking-wide px-1" style="color:var(--text2)">Heroes of the match</h3>
+    <div style="border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#14532d,#052e16);color:#fff;padding:16px;display:flex;gap:14px;align-items:center">
+      ${_ava(top.name).replace('class="h-ava"', 'class="h-ava" style="width:72px;height:72px;font-size:28px;border-radius:18px;background:#f59e0b"')}
+      <div style="min-width:0;flex:1">
+        <div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#fde68a">🏆 PLAYER OF THE MATCH</div>
+        <div style="font-size:22px;font-weight:900;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${E(top.name)}</div>
+        <div style="font-size:13px;color:#bbf7d0;margin-top:2px">${E(top.team)}</div>
+        <div style="font-size:14px;color:#fff;margin-top:6px;font-variant-numeric:tabular-nums">${E(top.line)}</div>
+      </div>
+      <div style="text-align:right"><div style="font-size:26px;font-weight:900;font-variant-numeric:tabular-nums">${top.pts}</div><div style="font-size:11px;color:#bbf7d0;font-weight:700">MVP pts</div></div>
+    </div>
+    <div class="card rounded-xl" style="overflow:hidden">
+      <div style="padding:10px 14px;font-weight:800;font-size:15px;border-bottom:1px solid var(--border)">⭐ MVP</div>
+      ${mvp.slice(0, 8).map((p, i) => `<div onclick="shareCard('player', ${E(JSON.stringify(p.name))})" title="Share ${E(p.name)}'s card" style="display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;${i ? 'border-top:1px solid var(--border)' : ''}">
+        <span style="width:22px;font-weight:800;color:var(--text2)">${i + 1}</span>
+        <span style="min-width:0;flex:1"><span style="display:block;font-weight:800;font-size:15px">${E(p.name)}</span><span style="display:block;font-size:13px;color:var(--text2);font-variant-numeric:tabular-nums">${E(p.team)} · ${E(p.line)}</span></span>
+        <span style="font-weight:900;font-size:17px;font-variant-numeric:tabular-nums">${p.pts}</span><span style="color:var(--text2);font-size:15px">📤</span></div>`).join('')}
+      <div style="display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--border)">
+        <button onclick="shareCard('result')" style="flex:1;min-height:44px;border-radius:12px;border:0;background:#16a34a;color:#fff;font-weight:800;font-size:14px;cursor:pointer">📤 Share result card</button>
+        <button onclick="shareCard('player', ${E(JSON.stringify(top.name))})" style="flex:1;min-height:44px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-weight:800;font-size:14px;cursor:pointer">📤 ${E(top.name.split(' ')[0])}'s card</button>
+      </div>
+      <div style="padding:9px 14px;font-size:12px;color:var(--text2);border-top:1px solid var(--border)">Points: runs, +1 a four, +2 a six, bonus for scoring faster than 10 an over · 10 a wicket, 1.5 a dot ball, bonus for going under 10 an over · 4 a catch or run-out</div>
+    </div>
+  </div>`;
+}
 function renderAwardsSection(innings) {
   const awards = computeMatchAwards(innings);
   if(!awards.pom) return '';
   const cards = [
-    awards.pom ? {icon:'\u{1F3C6}', title:'Player of the Match', name:awards.pom.name, stat:awards.pom.stat, color:'#f59e0b'} : null,
     awards.bestBat ? {icon:'\u{1F3CF}', title:'Best Batsman', name:awards.bestBat.name, stat:awards.bestBat.stat, color:'#3b82f6'} : null,
     awards.bestBowl ? {icon:'\u{26BE}', title:'Best Bowler', name:awards.bestBowl.name, stat:awards.bestBowl.stat, color:'#22c55e'} : null,
-    awards.mvp ? {icon:'\u2B50', title:'MVP', name:awards.mvp.name, stat:awards.mvp.stat, color:'#a855f7'} : null,
   ].filter(Boolean);
   const seen = new Set();
   const unique = cards.filter(c => {
@@ -9977,22 +10345,54 @@ async function renderSeries(seriesId) {
   </div>`;
 }
 
-state._marketUser = localStorage.getItem('cricket_market_user') || '';
+state._marketUser = (_bettorCreds() || {}).name || '';
 state._marketTab = 'ball';
 state._selectedBet = null;
 state._betAmount = 100;
 state._prevBhav = null; // for showing rate movement arrows
 
-function getWallets() { return JSON.parse(localStorage.getItem('cricket_wallets')||'{}'); }
-function saveWallets(w) { localStorage.setItem('cricket_wallets', JSON.stringify(w)); }
+// Bets and points live on the server: one wallet per name for the whole group, the same on every
+// phone, and an undone ball puts its bets back to open. This phone keeps only its sign-in
+// (name + token) and the odds history it has seen.
 function getMarket(mid) { return JSON.parse(localStorage.getItem('cricket_market_'+mid)||'null'); }
 function saveMarket(mid, m) { localStorage.setItem('cricket_market_'+mid, JSON.stringify(m)); }
-function getUserBalance(name) { const w = getWallets(); return w[name]?.points ?? 1000; }
-function ensureWallet(name) {
-  const w = getWallets();
-  if (!w[name]) w[name] = { points: 1000, totalWon: 0, totalLost: 0, matchesPlayed: 0 };
-  saveWallets(w);
-  return w[name];
+function _bettorCreds() { try { return JSON.parse(localStorage.getItem('bc_bettor') || 'null'); } catch(e) { return null; } }
+function getUserBalance(name) { const b = state._srvBets; return b && b.name === name ? b.balance : (state._lastBalance != null ? state._lastBalance : 1000); }
+function myBets() { const b = state._srvBets; return b && b.mid === state.matchId ? b.bets : []; }
+let _myBetsBusy = false, _myBetsAgain = false;
+async function refreshMyBets() {
+  const c = _bettorCreds(), mid = state.matchId;
+  if (!mid) return;
+  if (_myBetsBusy) { _myBetsAgain = true; return; }
+  _myBetsBusy = true;
+  try {
+    const [r, board] = await Promise.all([
+      c ? apiCall('my_bets', { match_id: mid, name: c.name, token: c.token }) : Promise.resolve(null),
+      apiCall('bet_board', { match_id: mid })
+    ]);
+    if (state.matchId === mid) {
+      if (board && !board.error) state._board = { mid, all: board.all || [], match: board.match || [] };
+      if (r && r.code === 'bad_token') { localStorage.removeItem('bc_bettor'); state._marketUser = ''; state._srvBets = null; }
+      else if (r && !r.error) {
+        const old = state._srvBets && state._srvBets.mid === mid ? state._srvBets.bets : null;
+        state._srvBets = { mid, name: r.name, balance: r.balance, bets: r.bets || [] };
+        state._lastBalance = r.balance;
+        if (typeof r.paused === 'boolean') state.bets_paused = r.paused;
+        if (old) {
+          const was = {}; old.forEach(b => { was[b.id] = b.status; });
+          (r.bets || []).forEach(b => {
+            const w = was[b.id];
+            if (w === 'pending' && (b.status === 'won' || b.status === 'lost'))
+              showMarketResult(b.status === 'won', betLabel(b) + (b.at != null ? ' \u2022 score ' + b.at : b.result ? ' \u2022 ' + b.result : ''), b.status === 'won' ? b.potentialWin : b.liability, r.name);
+            else if ((w === 'won' || w === 'lost') && b.status === 'pending') showToast('Ball undone \u2014 your bet is open again');
+          });
+        }
+      }
+      if (state._scoringMode === 'market' || _lvMarketOn()) drawScoring();
+    }
+  } catch(e) {}
+  _myBetsBusy = false;
+  if (_myBetsAgain) { _myBetsAgain = false; refreshMyBets(); }
 }
 function ensureMarket(mid) {
   let m = getMarket(mid);
@@ -10177,36 +10577,37 @@ function determineFavorite(st) {
   return crr >= rrr ? st.battingTeam : st.bowlingTeam;
 }
 
-function placeBet(prediction, side, bhav, type, line) {
-  const user = state._marketUser;
+let _placingBet = false;
+async function placeBet(prediction, side, bhav, type, line) {
+  const user = state._marketUser, c = _bettorCreds();
   const amount = state._betAmount;
-  if (!user) { showMarketLogin(); return; }
-  // A viewer's phone hears about a ball up to 3 s late, and people at the ground see it land.
-  // So a viewer's bet is checked against the server's score first: if a ball went down meanwhile, no bet.
-  if (_lvMarketOn() && !placeBet._checked) { _lvCheckThenBet([...arguments]); return; }
+  if (!user || !c) { showMarketLogin(); return; }
+  if (state.bets_paused) { showToast('Ball in play \u2014 betting is paused'); return; }
   if (marketSuspended()) { showToast('Rates are updating \u2014 try again in a second'); refreshBhav(); return; }
-  const liability = side === 'lagai' ? amount : Math.round(amount * bhav / 100);
-  const potentialWin = side === 'lagai' ? Math.round(amount * bhav / 100) : amount;
-  const balance = getUserBalance(user);
-  if (liability > balance) { showToast('Not enough points! Need ' + liability); return; }
-  const wallets = getWallets();
-  if (!wallets[user]) wallets[user] = { points: 1000, totalWon: 0, totalLost: 0, matchesPlayed: 0 };
-  wallets[user].points -= liability;
-  saveWallets(wallets);
-  const market = ensureMarket(state.matchId);
-  if (!market.players.includes(user)) market.players.push(user);
-  market.bets.push({
-    id: 'bet_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
-    user, type: type || 'next_ball', prediction, side, bhav, amount, liability, potentialWin,
-    ballNumber: (state.score?.balls||0) + 1,
-    overNumber: Math.floor((state.score?.balls||0) / 6) + 1,
-    deliv: (type || 'next_ball') === 'next_ball' && typeof state.deliveries === 'number' ? state.deliveries + 1 : undefined,
-    line: line || null, lineKind: (type==='session'||type==='lambi') ? 'total' : undefined, innings: state.innings || null,
-    status: 'pending', payout: 0, timestamp: Date.now()
-  });
-  saveMarket(state.matchId, market);
-  showToast(betLabel({type: type || 'next_ball', prediction, side, bhav, line, overNumber: Math.floor((state.score?.balls||0) / 6) + 1}) + ' placed!');
+  if (_placingBet) return;
+  _placingBet = true;
+  let r = null;
+  try {
+    r = await apiCall('place_bet', { match_id: state.matchId, name: c.name, token: c.token, type: type || 'next_ball', prediction, side, bhav, amount,
+      line: line == null ? null : line, seen_innings: state.innings, seen_deliveries: state.deliveries });
+  } catch(e) {}
+  _placingBet = false;
+  if (!r || r.status === 'queued_offline') { showToast('No connection \u2014 bet not placed'); return; }
+  if (r.error) {
+    showToast(r.error);
+    if (r.code === 'stale' || r.code === 'paused') { if (_lvMarketOn()) _lvMarketSync(); else if (typeof refreshScoring === 'function') refreshScoring().then(drawScoring).catch(() => {}); refreshBhav(); }
+    if (r.code === 'bad_token') { localStorage.removeItem('bc_bettor'); state._marketUser = ''; showMarketLogin(); }
+    return;
+  }
+  if (r.bet) {
+    if (!state._srvBets || state._srvBets.mid !== state.matchId) state._srvBets = { mid: state.matchId, name: c.name, balance: r.balance, bets: [] };
+    if (!state._srvBets.bets.some(b => b.id === r.bet.id)) state._srvBets.bets.push(r.bet);
+    state._srvBets.balance = r.balance; state._lastBalance = r.balance;
+    showToast(betLabel(r.bet).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'") + ' placed!');
+  }
+  state._selectedBet = null;
   drawScoring();
+  refreshMyBets();
 }
 
 // Next-ball bets settle against the exact delivery they were placed on (wides, no-balls and wickets
@@ -10221,55 +10622,19 @@ function ballOutcome(d) {
   return 'dot';
 }
 function settleNextBallBets() {
-  const market = getMarket(state.matchId);
-  if (!market || !market.bets.length || typeof state.deliveries !== 'number') return;
-  const outcome = ballOutcome(state.lastDelivery);
-  const wallets = getWallets();
-  const results = [];
-  market.bets.forEach(bet => {
-    if (bet.status !== 'pending' || bet.type !== 'next_ball') return;
-    if (!bet.deliv) { _voidBet(bet, wallets); results.push(bet); return; }        // bet from the old app: refund
-    if (bet.innings && state.innings && bet.innings !== state.innings) { _voidBet(bet, wallets); results.push(bet); return; }
-    if (state.deliveries < bet.deliv) return;                                      // ball not bowled yet
-    if (state.deliveries > bet.deliv || !outcome) { _voidBet(bet, wallets); results.push(bet); return; } // missed it: refund
-    if (!wallets[bet.user]) wallets[bet.user] = { points: 1000, totalWon: 0, totalLost: 0, matchesPlayed: 0 };
-    const happened = bet.prediction === outcome;
-    const won = bet.side === 'lagai' ? happened : !happened;
-    if (won) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
-    else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
-    bet.result = outcome;
-    results.push(bet);
-  });
-  if (!results.length) return;
-  saveWallets(wallets); saveMarket(state.matchId, market);
-  results.forEach(b => {
-    if (b.status === 'void') return;
-    showMarketResult(b.status === 'won', betLabel(b), b.status === 'won' ? b.potentialWin : b.liability, b.user);
-  });
-  recalculateLiveOdds();
+  if (!state.matchId) return;
+  refreshMyBets();
+  if (state._scoringMode === 'market') recalculateLiveOdds();
 }
 
 // Session + lambi lines are TEAM TOTALS. YES wins at the YES number or more, NO wins at the NO
 // number or less (1-run gap, so exactly one side wins). Old bets said 'over'/'under'.
 function _lineSideYes(bet) { return bet.prediction === 'yes' || bet.prediction === 'over'; }
-function _settleLineBet(bet, total, wallets) {
-  if (!wallets[bet.user]) wallets[bet.user] = { points: 1000, totalWon: 0, totalLost: 0, matchesPlayed: 0 };
-  const won = _lineSideYes(bet) ? total >= bet.line : total <= bet.line;
-  if (won) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
-  else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
-  bet.settledAt = total;
-  return won;
-}
-function _voidBet(bet, wallets) {
-  bet.status = 'void'; bet.payout = bet.liability;
-  if (wallets[bet.user]) wallets[bet.user].points += bet.liability;
-}
 // A bettor often takes YES low early and NO high later in the same over (a "box"):
 // if the over ends in between, both bets win. Show what his open bets add up to.
 function sessionBoxNote(overNum) {
-  const m = getMarket(state.matchId), u = state._marketUser;
-  if (!m || !u) return '';
-  const open = m.bets.filter(b => b.user === u && b.status === 'pending' && b.type === 'session' && b.lineKind === 'total' && b.overNumber === overNum && (!b.innings || b.innings === state.innings));
+  if (!state._marketUser) return '';
+  const open = myBets().filter(b => b.status === 'pending' && b.type === 'session' && b.overNumber === overNum && (!b.innings || b.innings === state.innings));
   const yes = open.filter(_lineSideYes).map(b => b.line), no = open.filter(b => !_lineSideYes(b)).map(b => b.line);
   if (!yes.length || !no.length) return '';
   const lo = Math.min(...yes), hi = Math.max(...no);
@@ -10291,61 +10656,11 @@ function betLabel(b) {
 }
 
 // Settles session bets whose over is done. inningsOver = settle every pending one on the final total.
-function settleSessionBets(inningsOver) {
-  const market = getMarket(state.matchId);
-  if (!market) return;
-  const balls = state.score?.balls || 0;
-  const total = state.score?.runs || 0;
-  const wallets = getWallets();
-  let settled = false;
-  market.bets.forEach(bet => {
-    if (bet.status !== 'pending' || bet.type !== 'session') return;
-    if (bet.innings && state.innings && bet.innings !== state.innings && !inningsOver) return;
-    if (!inningsOver && balls < bet.overNumber * 6) return;
-    if (bet.lineKind !== 'total') { _voidBet(bet, wallets); settled = true; return; } // old over-runs bet: refund
-    const won = _settleLineBet(bet, total, wallets);
-    settled = true;
-    showMarketResult(won, betLabel(bet) + ' \u2022 score ' + total, won?bet.potentialWin:bet.liability, bet.user);
-  });
-  if (!market.sessionResults) market.sessionResults = [];
-  market.sessionResults.push({ over: Math.floor(balls/6), actual: total });
-  if (settled) { saveWallets(wallets); saveMarket(state.matchId, market); }
-}
+function settleSessionBets() { refreshMyBets(); }
 
-function settleLambiBets() {
-  const market = getMarket(state.matchId);
-  if (!market) return;
-  try { settleSessionBets(true); } catch(e) {}
-  const totalRuns = state.score?.runs || 0;
-  const wallets = getWallets();
-  let settled = false;
-  market.bets.forEach(bet => {
-    if (bet.status !== 'pending' || bet.type !== 'lambi') return;
-    if (bet.innings && state.innings && bet.innings !== state.innings) return;
-    const won = _settleLineBet(bet, totalRuns, wallets);
-    settled = true;
-    showMarketResult(won, betLabel(bet) + ' \u2022 total ' + totalRuns, won?bet.potentialWin:bet.liability, bet.user);
-  });
-  if (settled) { saveWallets(wallets); saveMarket(state.matchId, market); }
-}
+function settleLambiBets() { refreshMyBets(); }
 
-function settleMatchWinnerBets(winner) {
-  const market = getMarket(state.matchId);
-  if (!market || !winner) return;
-  const wallets = getWallets();
-  let settled = false;
-  market.bets.forEach(bet => {
-    if (bet.status !== 'pending' || bet.type !== 'match_winner') return;
-    if (!wallets[bet.user]) wallets[bet.user] = { points: 1000, totalWon: 0, totalLost: 0, matchesPlayed: 0 };
-    const teamWon = bet.prediction === winner;
-    const won = bet.side === 'lagai' ? teamWon : !teamWon;
-    if (won) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
-    else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
-    settled = true;
-    showMarketResult(won, betLabel(bet), won?bet.potentialWin:bet.liability, bet.user);
-  });
-  if (settled) { saveWallets(wallets); saveMarket(state.matchId, market); }
-}
+function settleMatchWinnerBets() { refreshMyBets(); }
 
 
 function recalculateLiveOdds() {
@@ -10372,7 +10687,7 @@ function showMarketLogin() {
   modal.innerHTML = `<div class="modal-content" style="max-width:320px;padding:20px">
     <h3 style="font-weight:900;font-size:17px;margin:0 0 12px;text-align:center">Enter Your Name</h3>
     <input id="market-login-name" type="text" placeholder="Your name" class="w-full p-3 rounded-lg border text-base" style="background:var(--bg);border-color:var(--border);color:var(--text)" value="${_escHtml(state._marketUser||'')}" />
-    <div style="text-align:center;margin-top:6px;font-size:11px;color:var(--text2)">New players get 1,000 starting points</div>
+    <div style="text-align:center;margin-top:6px;font-size:11px;color:var(--text2)">New players get 1,000 points. Friends betting on the match see your name on the leaderboard.</div>
     <button onclick="doMarketLogin()" class="w-full mt-3 py-3 rounded-xl bg-cricket-600 text-white font-bold text-base" style="touch-action:manipulation">Start Betting</button>
     <button onclick="hideModal('modal-market-login')" class="w-full mt-2 py-2 rounded-lg text-sm" style="color:var(--text2)">Cancel</button>
   </div>`;
@@ -10380,14 +10695,20 @@ function showMarketLogin() {
   setTimeout(() => document.getElementById('market-login-name')?.focus(), 100);
 }
 
-function doMarketLogin() {
+async function doMarketLogin() {
   const name = (document.getElementById('market-login-name')?.value||'').trim();
   if (!name) { showToast('Enter a name'); return; }
-  state._marketUser = name;
-  localStorage.setItem('cricket_market_user', name);
-  ensureWallet(name);
+  let tokens = {}; try { tokens = JSON.parse(localStorage.getItem('bc_bettor_tokens') || '{}'); } catch(e) {}
+  let r = null;
+  try { r = await apiCall('bet_login', { name, token: tokens[name.toLowerCase()] || '' }); } catch(e) {}
+  if (!r || r.error) { showToast((r && r.error) || 'Could not sign in \u2014 try again'); return; }
+  tokens[r.name.toLowerCase()] = r.token;
+  localStorage.setItem('bc_bettor_tokens', JSON.stringify(tokens));
+  localStorage.setItem('bc_bettor', JSON.stringify({ name: r.name, token: r.token }));
+  state._marketUser = r.name; state._srvBets = null; state._lastBalance = r.balance;
   hideModal('modal-market-login');
   drawScoring();
+  refreshMyBets();
 }
 
 function showMarketResult(won, betDesc, amount, userName) {
@@ -10473,8 +10794,10 @@ function renderMarket() {
   });
   html += '</div>';
 
-  const suspended = marketSuspended() && tab !== 'history';
-  if (suspended) { setTimeout(refreshBhav, 0); html += '<div id="bc-mkt-susp" style="background:#78350f;color:#fde68a;text-align:center;font-weight:800;font-size:13px;padding:8px">\u23F3 Ball done \u2014 new rates loading\u2026</div>'; }
+  const paused = !!state.bets_paused && tab !== 'history';
+  const suspended = (marketSuspended() || paused) && tab !== 'history';
+  if (paused) html += '<div id="bc-mkt-paused" style="background:#7f1d1d;color:#fecaca;text-align:center;font-weight:800;font-size:13px;padding:8px">\u23F8 Ball in play \u2014 betting is paused</div>';
+  else if (suspended) { setTimeout(refreshBhav, 0); html += '<div id="bc-mkt-susp" style="background:#78350f;color:#fde68a;text-align:center;font-weight:800;font-size:13px;padding:8px">\u23F3 Ball done \u2014 new rates loading\u2026</div>'; }
   html += '<div style="background:#0f1729;padding:10px 12px' + (suspended ? ';opacity:.45;pointer-events:none' : '') + '">';
 
   if (!isMarketReady()) {
@@ -10637,7 +10960,7 @@ function renderMarket() {
   }
   html += '</div>';
 
-  const userBets = market.bets.filter(b => b.user === user);
+  const userBets = myBets();
   const activeBets = userBets.filter(b => b.status === 'pending');
   const settledBets = userBets.filter(b => b.status !== 'pending').slice(-10).reverse();
 
@@ -10667,14 +10990,22 @@ function renderMarket() {
     html += '</div>';
   }
 
-  const wallets = getWallets();
-  const lb = market.players.map(p => ({ name: p, pts: wallets[p]?.points || 0 })).sort((a,b) => b.pts - a.pts);
-  if (lb.length > 0) {
-    html += '<div style="background:#0a1222;padding:8px 12px"><div style="color:#64748b;font-size:10px;font-weight:700;margin-bottom:4px">LEADERBOARD</div>';
-    lb.forEach((p, i) => {
-      const medal = ['\u{1F947}','\u{1F948}','\u{1F949}'][i] || (i+1)+'.';
-      html += '<div style="padding:4px 0;font-size:12px;display:flex;justify-content:space-between"><span style="color:#fff;font-weight:600">' + medal + ' ' + _escHtml(p.name) + '</span><span style="color:#f59e0b;font-weight:800">' + p.pts + '</span></div>';
-    });
+  const bd = state._board && state._board.mid === state.matchId ? state._board : null;
+  if (bd && (bd.match.length || bd.all.length)) {
+    html += '<div id="bc-mkt-board" style="background:#0a1222;padding:8px 12px">';
+    if (bd.match.length) {
+      html += '<div style="color:#64748b;font-size:10px;font-weight:700;margin-bottom:4px">THIS MATCH</div>';
+      bd.match.forEach((p, i) => {
+        const medal = ['\u{1F947}','\u{1F948}','\u{1F949}'][i] || (i+1)+'.';
+        html += '<div style="padding:4px 0;font-size:12px;display:flex;justify-content:space-between"><span style="color:#fff;font-weight:600">' + medal + ' ' + _escHtml(p.name) + '</span><span style="font-weight:800;color:' + (p.net >= 0 ? '#22c55e' : '#fca5a5') + '">' + (p.net >= 0 ? '+' : '') + p.net + (p.open ? ' <span style="color:#64748b;font-weight:600">(' + p.open + ' open)</span>' : '') + '</span></div>';
+      });
+    }
+    if (bd.all.length) {
+      html += '<div style="color:#64748b;font-size:10px;font-weight:700;margin:8px 0 4px">ALL-TIME POINTS</div>';
+      bd.all.slice(0, 5).forEach((p, i) => {
+        html += '<div style="padding:3px 0;font-size:12px;display:flex;justify-content:space-between"><span style="color:#cbd5e1">' + (i+1) + '. ' + _escHtml(p.name) + '</span><span style="color:#f59e0b;font-weight:800">' + p.points + '</span></div>';
+      });
+    }
     html += '</div>';
   }
 
@@ -10683,81 +11014,25 @@ function renderMarket() {
   return '<div class="mx-2 mt-2 no-print" style="border-radius:12px;overflow:hidden;border:1px solid #1e293b">' + html + '</div>';
 }
 
-function renderBettingLedger() {
-  const wallets = getWallets();
-  const players = Object.keys(wallets);
-  if (players.length === 0) return '';
-
-  const sorted = players.map(name => ({
-    name, pts: wallets[name].points || 0,
-    won: wallets[name].totalWon || 0,
-    lost: wallets[name].totalLost || 0,
-    matches: wallets[name].matchesPlayed || 0
-  })).sort((a, b) => b.pts - a.pts);
-
-  let html = '<div class="mx-4 mb-3">';
-  html += '<div class="card rounded-xl overflow-hidden">';
-  html += '<div style="background:linear-gradient(135deg,#0f1729,#1e293b);padding:12px 14px;display:flex;justify-content:space-between;align-items:center">';
-  html += '<span style="font-weight:900;font-size:14px;color:#f59e0b">\u{1F4B0} Betting Ledger</span>';
-  html += '<span style="font-size:10px;color:#64748b">' + players.length + ' players</span>';
-  html += '</div>';
-
-  html += '<table style="width:100%;font-size:12px;border-collapse:collapse">';
-  html += '<tr style="background:var(--bg);font-size:10px;color:var(--text2);font-weight:700"><td style="padding:6px 10px">#</td><td>Player</td><td style="text-align:right">Balance</td><td style="text-align:right">Won</td><td style="text-align:right">Lost</td><td style="text-align:right;padding-right:10px">P/L</td></tr>';
-
-  sorted.forEach((p, i) => {
-    const pl = p.won - p.lost;
-    const medal = i === 0 ? '\u{1F947}' : i === 1 ? '\u{1F948}' : i === 2 ? '\u{1F949}' : (i + 1);
-    html += '<tr style="border-top:1px solid var(--border)">';
-    html += '<td style="padding:8px 10px;font-size:13px">' + medal + '</td>';
-    html += '<td style="font-weight:700;color:var(--text)">' + p.name + '</td>';
-    html += '<td style="text-align:right;font-weight:800;color:#f59e0b">' + p.pts + '</td>';
-    html += '<td style="text-align:right;color:#22c55e;font-size:11px">+' + p.won + '</td>';
-    html += '<td style="text-align:right;color:#ef4444;font-size:11px">-' + p.lost + '</td>';
-    html += '<td style="text-align:right;font-weight:800;padding-right:10px;color:' + (pl >= 0 ? '#22c55e' : '#ef4444') + '">' + (pl >= 0 ? '+' : '') + pl + '</td>';
-    html += '</tr>';
-  });
-
-  html += '</table>';
-  html += '<div style="padding:8px 14px;text-align:center;border-top:1px solid var(--border)">';
-  html += '<button onclick="if(confirm(\'Reset all wallets to 1000?\')){ localStorage.removeItem(\'cricket_wallets\'); location.reload(); }" style="font-size:10px;color:var(--text2);background:none;border:none;cursor:pointer;text-decoration:underline">Reset All Wallets</button>';
-  html += '</div>';
-  html += '</div></div>';
-  return html;
+// Betting points table (all-time, from the server). Drawn as an empty box first, filled when the board arrives.
+function renderBettingLedger() { setTimeout(() => fillBettingBoard('bc-ledger'), 0); return '<div id="bc-ledger"></div>'; }
+function renderPlayerMasterSheet() { return ''; }   // merged into the betting points table
+async function fillBettingBoard(id) {
+  let r = null; try { r = await apiCall('bet_board', {}); } catch(e) {}
+  const el = document.getElementById(id); if (!el || !r || r.error) return;
+  el.innerHTML = bettingBoardHTML(r.all || []);
 }
-
-function renderPlayerMasterSheet() {
-  const wallets = getWallets();
-  const players = Object.keys(wallets);
-  if (players.length === 0) return '';
-
-  let html = '<div class="mx-4 mt-3 card rounded-xl overflow-hidden">';
-  html += '<div style="background:linear-gradient(135deg,#0f1729,#1e293b);padding:12px 14px">';
-  html += '<span style="font-weight:900;font-size:14px;color:#22c55e">\u{1F4CA} Master Sheet</span>';
-  html += '</div>';
-  html += '<table style="width:100%;font-size:11px;border-collapse:collapse">';
-  html += '<tr style="background:var(--bg);font-size:9px;color:var(--text2);font-weight:700"><td style="padding:6px 8px">Player</td><td style="text-align:center">Pts</td><td style="text-align:center">Won</td><td style="text-align:center">Lost</td><td style="text-align:center">Net</td><td style="text-align:center">Win%</td></tr>';
-
-  const sorted = players.map(name => {
-    const w = wallets[name];
-    const totalBets = (w.totalWon || 0) + (w.totalLost || 0);
-    const winPct = totalBets > 0 ? Math.round((w.totalWon || 0) / totalBets * 100) : 0;
-    return { name, pts: w.points || 0, won: w.totalWon || 0, lost: w.totalLost || 0, net: (w.totalWon || 0) - (w.totalLost || 0), winPct };
-  }).sort((a, b) => b.net - a.net);
-
-  sorted.forEach(p => {
-    html += '<tr style="border-top:1px solid var(--border)">';
-    html += '<td style="padding:6px 8px;font-weight:700;color:var(--text)">' + p.name + '</td>';
-    html += '<td style="text-align:center;color:#f59e0b;font-weight:800">' + p.pts + '</td>';
-    html += '<td style="text-align:center;color:#22c55e">+' + p.won + '</td>';
-    html += '<td style="text-align:center;color:#ef4444">-' + p.lost + '</td>';
-    html += '<td style="text-align:center;font-weight:800;color:' + (p.net >= 0 ? '#22c55e' : '#ef4444') + '">' + (p.net >= 0 ? '+' : '') + p.net + '</td>';
-    html += '<td style="text-align:center;font-weight:700;color:' + (p.winPct >= 50 ? '#22c55e' : '#f59e0b') + '">' + p.winPct + '%</td>';
-    html += '</tr>';
+function bettingBoardHTML(all) {
+  if (!all.length) return '';
+  let html = '<div class="mx-4 mb-3"><div class="card rounded-xl overflow-hidden">';
+  html += '<div style="background:linear-gradient(135deg,#0f1729,#1e293b);padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><span style="font-weight:900;font-size:15px;color:#f59e0b">\u{1F4B0} Betting points</span><span style="font-size:12px;color:#94a3b8">' + all.length + ' players</span></div>';
+  html += '<table style="width:100%;font-size:14px;border-collapse:collapse"><tr style="font-size:12px;color:var(--text2);font-weight:700"><td style="padding:6px 12px">#</td><td>Name</td><td style="text-align:right">Bets</td><td style="text-align:right;padding-right:12px">Points</td></tr>';
+  all.forEach((p, i) => {
+    const medal = ['\u{1F947}','\u{1F948}','\u{1F949}'][i] || (i + 1);
+    const up = p.points - 1000;
+    html += '<tr style="border-top:1px solid var(--border)"><td style="padding:9px 12px">' + medal + '</td><td style="font-weight:700;color:var(--text)">' + _escHtml(p.name) + '</td><td style="text-align:right;color:var(--text2)">' + p.bets + '</td><td style="text-align:right;padding-right:12px;font-weight:800;color:#f59e0b">' + p.points + ' <span style="font-size:12px;color:' + (up >= 0 ? '#22c55e' : '#ef4444') + '">(' + (up >= 0 ? '+' : '') + up + ')</span></td></tr>';
   });
-
-  html += '</table></div>';
-  return html;
+  return html + '</table></div></div>';
 }
 
 function showJoinMatchModal() {
@@ -11231,9 +11506,8 @@ function _lvPaint(animate) {
 /* ── VIEWER MARKET ──────────────────────────────────────────
    People watching (no scorer code) get the same Market as the scorer: Ball, Session + Lambi, Winner, History.
    - score + players come from get_state, rates from get_bhav: both read-only, neither can change the match
-   - bets settle from get_live_view, which carries every ball and the score at the end of every over, so a
-     bet settles right even if this phone was asleep when the ball was bowled
-   - points live on this phone, as on the scorer's                                                      */
+   - bets and points live on the server (place_bet / my_bets): it settles them from the balls and refuses a
+     bet on a ball this phone had not seen yet                                                      */
 (function(){ const st = document.createElement('style'); st.id = 'bc-lv-mkt-css';
   st.textContent = '#lv-mkt button{min-height:40px!important}'
     + '#lv-mkt [style*="font-size:9px"],#lv-mkt [style*="font-size:10px"]{font-size:11.5px!important}'
@@ -11243,7 +11517,6 @@ function _lvMarketOn() { return !!(LV.mid && document.getElementById('lv-mkt') &
 let _lvMktBusy = false;
 async function _lvMarketSync() {
   if(!LV.mid || !LV.data) return;
-  try { _lvSettleFromView(LV.mid, LV.data); } catch(e) { console.error('viewer settle', e); }
   if(LV.tab !== 'bet' || _lvMktBusy || !document.getElementById('lv-mkt')) return;
   _lvMktBusy = true; const mid = LV.mid;
   try {
@@ -11252,28 +11525,15 @@ async function _lvMarketSync() {
       if(state.matchId !== mid) { state._bhavData = null; state._marketTab = 'ball'; }
       state.matchId = mid;
       ['score','onStrike','nonStriker','bowler','thisOver','battingCard','bowlingCard','target','innings','match',
-       'battingTeam','bowlingTeam','deliveries','lastDelivery'].forEach(k => { if(r[k] !== undefined) state[k] = r[k]; });
+       'battingTeam','bowlingTeam','deliveries','lastDelivery','bets_paused'].forEach(k => { if(r[k] !== undefined) state[k] = r[k]; });
       state._lvMktReady = true;
     }
   } catch(e) {}
   _lvMktBusy = false;
   if(LV.mid !== mid) return;
   if(!state._bhavData || state._bhavData._key !== _bhavKey()) refreshBhav();
+  refreshMyBets();
   _lvMarketDraw();
-}
-let _lvBetBusy = false;
-async function _lvCheckThenBet(args) {
-  if (_lvBetBusy) return;
-  _lvBetBusy = true;
-  const mid = LV.mid, before = _bhavKey();
-  let r = null;
-  try { r = await apiCall('get_state', { match_id: mid }); } catch(e) {}
-  _lvBetBusy = false;
-  if (!r || r.error || LV.mid !== mid) { showToast('Could not check the score \u2014 try again'); return; }
-  ['score','onStrike','nonStriker','bowler','thisOver','target','innings','match','battingTeam','bowlingTeam','deliveries','lastDelivery'].forEach(k => { if (r[k] !== undefined) state[k] = r[k]; });
-  if (_bhavKey() !== before) { showToast('A ball was just bowled \u2014 check the new rates'); refreshBhav(); drawScoring(); return; }
-  placeBet._checked = true;
-  try { placeBet.apply(null, args); } finally { placeBet._checked = false; }
 }
 function _lvMarketDraw() {
   const el = document.getElementById('lv-mkt'); if(!el) return;
@@ -11288,66 +11548,8 @@ function _lvMarketDraw() {
     }
     html += renderMarket();
   }
-  html += '<div style="text-align:center;font-size:12px;color:var(--text2);margin:10px 0 4px">Points only, for fun among friends. Your points stay on this phone.</div>';
+  html += '<div style="text-align:center;font-size:12px;color:var(--text2);margin:10px 0 4px">Points only, for fun among friends.</div>';
   el.innerHTML = html;
-}
-// What one ball was, from the live page's ball list (same buckets as the scorer's ballOutcome)
-function _lvOutcome(b) {
-  if(!b) return null;
-  if(b.k === 'w' || b.c === 'R') return 'wicket';
-  if(b.k === 'x') return 'extra';
-  if(b.k === '6') return 'six';
-  if(b.k === '4') return 'four';
-  if(b.k === '0' || /b$/.test(b.c || '')) return 'dot';      // byes / leg byes: nothing off the bat
-  return 'single';
-}
-function _lvSettleFromView(mid, d) {
-  const market = getMarket(mid);
-  if(!market || !market.bets.some(b => b.status === 'pending') || !d || !d.innings) return;
-  const wallets = getWallets();
-  const done = [];
-  const matchOver = d.match && d.match.status === 'completed';
-  const lastInn = d.innings.length ? d.innings[d.innings.length - 1].n : 1;
-  const pay = (bet, won, total) => {
-    if(!wallets[bet.user]) wallets[bet.user] = { points: 1000, totalWon: 0, totalLost: 0, matchesPlayed: 0 };
-    if(won) { bet.status = 'won'; bet.payout = bet.liability + bet.potentialWin; wallets[bet.user].points += bet.payout; wallets[bet.user].totalWon = (wallets[bet.user].totalWon || 0) + bet.potentialWin; }
-    else { bet.status = 'lost'; wallets[bet.user].totalLost = (wallets[bet.user].totalLost || 0) + bet.liability; }
-    if(total !== undefined) bet.settledAt = total;
-    done.push(bet);
-  };
-  const voidIt = bet => { _voidBet(bet, wallets); done.push(bet); };
-  market.bets.forEach(bet => {
-    if(bet.status !== 'pending') return;
-    const inn = d.innings.find(i => i.n === (bet.innings || 1));
-    const innOver = matchOver || (inn && inn.status === 'completed') || (bet.innings || 1) < lastInn;
-    if(bet.type === 'next_ball') {
-      if(!bet.deliv) { voidIt(bet); return; }
-      const list = inn ? inn.over_list.reduce((a, o) => a.concat(o.balls), []) : [];
-      if(list.length >= bet.deliv) { const out = _lvOutcome(list[bet.deliv - 1]); bet.result = out; pay(bet, bet.side === 'lagai' ? bet.prediction === out : bet.prediction !== out); }
-      else if(innOver) voidIt(bet);                         // innings ended before that ball: refund
-    } else if(bet.type === 'session') {
-      if(bet.lineKind !== 'total') { voidIt(bet); return; }
-      const ov = inn && inn.over_list.find(o => o.n === bet.overNumber);
-      if(ov && ov.done) pay(bet, _lineSideYes(bet) ? ov.score >= bet.line : ov.score <= bet.line, ov.score);
-      else if(innOver && inn) pay(bet, _lineSideYes(bet) ? inn.runs >= bet.line : inn.runs <= bet.line, inn.runs);
-      else if(innOver) voidIt(bet);
-    } else if(bet.type === 'lambi') {
-      if(innOver && inn) pay(bet, _lineSideYes(bet) ? inn.runs >= bet.line : inn.runs <= bet.line, inn.runs);
-      else if(innOver) voidIt(bet);
-    } else if(bet.type === 'match_winner') {
-      if(!matchOver) return;
-      const w = d.match.winner;
-      if(!w) { voidIt(bet); return; }                     // tie / no result: money back
-      pay(bet, bet.side === 'lagai' ? bet.prediction === w : bet.prediction !== w);
-    }
-  });
-  if(!done.length) return;
-  saveWallets(wallets); saveMarket(mid, market);
-  done.forEach(b => {
-    if(b.status === 'void') return;
-    const desc = betLabel(b) + (b.settledAt !== undefined ? ' \u2022 score ' + b.settledAt : b.result ? ' \u2022 ' + b.result : '');
-    showMarketResult(b.status === 'won', desc, b.status === 'won' ? b.potentialWin : b.liability, b.user);
-  });
 }
 
 function _lvPaintScorecard() {
