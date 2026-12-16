@@ -1446,6 +1446,10 @@ function renderSetup() {
     <div class="flex-1 overflow-y-auto p-4 space-y-4">
 
       <!-- Step 1: Teams -->
+      <div class="card rounded-xl p-3 mb-3">
+        <div class="text-xs font-semibold uppercase tracking-wide mb-2" style="color:var(--text2)">Scoring level</div>
+        ${levelPicker('new')}
+      </div>
       <div class="card rounded-xl p-4 space-y-3">
         <h2 class="font-bold text-base">1. Teams</h2>
         <div>
@@ -1954,7 +1958,11 @@ function renderQuickSetup() {
       <h1 class="text-lg font-bold">\u26A1 Quick Match</h1>
     </div>
     <div class="flex-1 overflow-y-auto p-4 space-y-4">
-      <!-- MODE SELECTOR: Stick Cricket Style -->
+      <div class="card rounded-xl p-3 mb-3">
+        <div class="text-xs font-semibold uppercase tracking-wide mb-2" style="color:var(--text2)">Scoring level</div>
+        ${levelPicker('new')}
+      </div>
+      <!-- MODE SELECTOR -->
       <div class="card rounded-xl p-4">
         <div class="text-xs font-semibold uppercase tracking-wide mb-3" style="color:var(--text2)">Game Mode</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" id="qm-mode-grid">
@@ -3555,8 +3563,10 @@ function _drawScoringInner() {
       </div>
     </div>
 
+    <!-- Scoring level: on every match, whatever kind -->
+    <div class="mx-2 mt-2 no-print">${levelPicker('scoring')}</div>
     <!-- Mode Toggle -->
-    <div class="mx-2 mt-2 flex justify-center no-print">
+    <div class="mx-2 mt-2 flex justify-center no-print" style="${scoringLevel()==='easy'?'display:none':''}">
       <div class="vs-toggle">
         <button class="${state._scoringMode!=='visual'&&state._scoringMode!=='market'?'active':''}" onclick="destroyVisualGame();state._scoringMode='quick';drawScoring()">Quick</button>
         <button class="${state._scoringMode==='visual'?'active':''}" onclick="state._scoringMode='visual';state._vsStep=1;state._vsBowlType='';state._vsPitchZone='';state._vsShotAngle=null;state._vsShotDist=0;drawScoring()">Gameplay</button>
@@ -3564,7 +3574,7 @@ function _drawScoringInner() {
       </div>
     </div>
 
-    ${state._scoringMode==='visual' ? renderVisualScoring(disabled) : state._scoringMode==='market' ? renderMarket() : renderQuickScoring(disabled)}
+    ${scoringLevel()==='easy' ? renderEasyScoring(disabled) : state._scoringMode==='visual' ? renderVisualScoring(disabled) : state._scoringMode==='market' ? renderMarket() : renderQuickScoring(disabled)}
 
     <!-- This Over + Scorecard + Links: hidden when field is active -->
     <div id="scoring-extra-panels" style="${(state._scoringMode==='visual'&&state._vsStep===3&&state._vsBowlType)||state._scoringMode==='market'?'display:none':''}">
@@ -3584,7 +3594,7 @@ function _drawScoringInner() {
     </div>
 
     <!-- Scorecard Tabs -->
-    <div class="mx-2 mt-1.5 mb-2 card rounded-xl overflow-hidden">
+    <div class="mx-2 mt-1.5 mb-2 card rounded-xl overflow-hidden" style="${scoringLevel()==='easy'?'display:none':''}">
       <div class="flex border-b" style="border-color:var(--border)">
         <button onclick="state._activeTab='batting';drawScoring()" class="flex-1 py-2 text-xs font-semibold uppercase tracking-wide ${tab==='batting'?'border-b-2 border-cricket-600 text-cricket-600':''}" style="${tab!=='batting'?'color:var(--text2)':''}">Batting</button>
         <button onclick="state._activeTab='bowling';drawScoring()" class="flex-1 py-2 text-xs font-semibold uppercase tracking-wide ${tab==='bowling'?'border-b-2 border-cricket-600 text-cricket-600':''}" style="${tab!=='bowling'?'color:var(--text2)':''}">Bowling</button>
@@ -3723,6 +3733,47 @@ function _drawScoringInner() {
     </div>
   </div>`;
 
+}
+
+// Scoring level, per phone: 'easy' = big run buttons, one-tap wide / no-ball, nothing else;
+// 'pro' = everything (Quick / Gameplay / Market, byes, scorecard). Existing phones stay on Pro.
+function scoringLevel() { try { return localStorage.getItem('bc_scoring_level') === 'easy' ? 'easy' : 'pro'; } catch(e) { return 'pro'; } }
+function setScoringLevel(lv) {
+  try { localStorage.setItem('bc_scoring_level', lv === 'easy' ? 'easy' : 'pro'); } catch(e) {}
+  if (lv === 'easy' && state) { destroyVisualGame(); state._scoringMode = 'quick'; }
+  document.querySelectorAll('.bc-level-pick').forEach(el => el.outerHTML = levelPicker(el.dataset.where));
+  if (getRoute().page === 'scoring') drawScoring();
+  showToast(lv === 'easy' ? 'Easy scoring ON' : 'Pro scoring ON');
+}
+function levelPicker(where) {
+  const lv = scoringLevel();
+  const b = (k, t, sub) => `<button type="button" onclick="setScoringLevel('${k}')" style="flex:1;padding:${where==='scoring'?'6px':'10px'} 4px;border-radius:10px;border:2px solid ${lv===k?'var(--brand)':'var(--border)'};background:${lv===k?'var(--brand)':'var(--bg)'};color:${lv===k?'#fff':'var(--text)'};font-weight:800;font-size:${where==='scoring'?'12px':'14px'};cursor:pointer;touch-action:manipulation">${t}${where==='scoring'?'':`<div style="font-size:11px;font-weight:600;opacity:.8;margin-top:2px">${sub}</div>`}</button>`;
+  return `<div class="bc-level-pick" data-where="${where}" style="display:flex;gap:8px;align-items:stretch">${b('easy','EASY','Big buttons only')}${b('pro','PRO','Every detail')}</div>`;
+}
+
+function renderEasyScoring(disabled) {
+  const big = 'scoring-btn kp rounded-xl" style="min-height:74px;font-size:30px';
+  return `<div class="mx-2 mt-2 space-y-2 no-print">
+    ${state.isFreeHit ? `<div class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-yellow-400 text-black font-extrabold text-sm animate-pulse">&#9889; FREE HIT &#9889;</div>` : ''}
+    <div class="grid grid-cols-3 gap-2">
+      <button onclick="scoreBall(0)" ${disabled} class="${big};background:#e5e7eb;color:#111827">0<small class="kp-l">dot</small></button>
+      <button onclick="scoreBall(1)" ${disabled} class="${big};background:#dbeafe;color:#1d4ed8">1<small class="kp-l">run</small></button>
+      <button onclick="scoreBall(2)" ${disabled} class="${big};background:#dbeafe;color:#1d4ed8">2<small class="kp-l">runs</small></button>
+      <button onclick="scoreBall(3)" ${disabled} class="${big};background:#bfdbfe;color:#1e40af">3<small class="kp-l">runs</small></button>
+      <button onclick="scoreBall(4)" ${disabled} class="${big};background:#fef3c7;color:#b45309">4<small class="kp-l">FOUR</small></button>
+      <button onclick="scoreBall(6)" ${disabled} class="${big};background:#dcfce7;color:#15803d">6<small class="kp-l">SIX</small></button>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button onclick="scoreExtra('wide',1)" ${disabled} class="scoring-btn kp rounded-xl" style="min-height:58px;font-size:20px;background:#f3e8ff;color:#7e22ce">Wide<small class="kp-l">+1</small></button>
+      <button onclick="scoreNoBall(0)" ${disabled} class="scoring-btn kp rounded-xl" style="min-height:58px;font-size:20px;background:#f3e8ff;color:#7e22ce">No ball<small class="kp-l">+1</small></button>
+    </div>
+    <button onclick="showWicketModal()" ${disabled} class="scoring-btn w-full rounded-xl wicket-btn text-white" style="min-height:62px;font-size:22px">${state.isFreeHit ? 'WICKET (Run Out only)' : 'OUT'}</button>
+    <div class="grid grid-cols-3 gap-2">
+      <button onclick="undoLastBall()" ${disabled} class="scoring-btn rounded-xl bg-gray-200 dark:bg-gray-700 text-sm">\u21A9 Undo</button>
+      <button onclick="swapStrike()" ${disabled} class="scoring-btn rounded-xl bg-gray-200 dark:bg-gray-700 text-sm">\u21C4 Swap</button>
+      <button onclick="confirmEndInnings()" ${disabled} class="scoring-btn rounded-xl bg-orange-100 dark:bg-orange-900/70 text-orange-700 dark:text-orange-300 text-sm">End Inn</button>
+    </div>
+  </div>`;
 }
 
 function renderQuickScoring(disabled) {
@@ -4566,7 +4617,6 @@ async function scoreBallVisual(runs, bowlType, pitchZone, shotAngle, shotDistanc
   if(runs%2===1) { let t=state.onStrike; state.onStrike=state.nonStriker; state.nonStriker=t; }
   const legal = state.thisOver.filter(b=>b.extrasType!=='wide'&&b.extrasType!=='noball').length;
   if(legal===6) { let t=state.onStrike; state.onStrike=state.nonStriker; state.nonStriker=t; }
-  try { settleMarketBets(runs, 'none', false); } catch(e) {}
   drawScoring();
 
   try {
@@ -6910,7 +6960,6 @@ async function scoreBall(runs) {
   if(runs%2===1) { let t=state.onStrike; state.onStrike=state.nonStriker; state.nonStriker=t; }
   const legal = state.thisOver.filter(b=>b.extrasType!=='wide'&&b.extrasType!=='noball').length;
   if(legal===6) { let t=state.onStrike; state.onStrike=state.nonStriker; state.nonStriker=t; }
-  try { settleMarketBets(runs, 'none', false); } catch(e) {}
   drawScoring();
 
   try {
@@ -7217,8 +7266,10 @@ async function undoEndInnings() {
 function syncFromServer(res) {
   if(!res) return;
   const keys = ['score','onStrike','nonStriker','bowler','thisOver','battingCard','bowlingCard',
-    'availableBatsmen','availableBowlers','target','innings','match','battingTeam','bowlingTeam','commonPlayerInfo'];
+    'availableBatsmen','availableBowlers','target','innings','match','battingTeam','bowlingTeam','commonPlayerInfo',
+    'deliveries','lastDelivery'];
   keys.forEach(k => { if(res[k]!==undefined) state[k]=res[k]; });
+  try { settleNextBallBets(); } catch(e) {}
   // (The old "never let balls go down" guard is gone: the server now commits before answering,
   // so its count is authoritative — and the guard froze the ball count after an undo.)
   // Apply ball offset stored by doSetScoreConfirm — only onto a fresh server score, never twice
@@ -9892,8 +9943,8 @@ function calculateSessionLine(st) {
   const bl = 6 - ob.length;
   if (bl <= 0) return null;
   const proj = runsOv + (crr / 6) * bl;
-  const low = Math.max(runsOv, Math.round(proj - 2));
-  const high = Math.round(proj + 2);
+  const low = Math.max(runsOv, Math.round(proj));
+  const high = low + 1; // 1-run gap, same as the server line
   let yesBhav = 90, noBhav = 95;
   if (runsOv > high) { yesBhav = 30; noBhav = 200; } // already past YES line
   else if (runsOv >= low) { yesBhav = 70; noBhav = 120; } // in the middle
@@ -9910,11 +9961,9 @@ function calculateLambi(st) {
   const totalOv = st.match?.overs || 5;
   const oversLeft = Math.max((totalOv*6 - (s.balls||0)) / 6, 0.1);
   const crr = getSmartCRR(st);
-  const proj = (s.runs||0) + crr * oversLeft;
-  const wf = 1 - ((s.wickets||0) * 0.08); // wickets have bigger impact
-  const adj = proj * Math.max(wf, 0.4);
-  const spread = Math.max(2, Math.round(oversLeft * 1.5)); // wider spread early, tighter late
-  return { low: Math.round(adj - spread), high: Math.round(adj + spread), yesBhav: 85, noBhav: 90 };
+  const wf = 1 - ((s.wickets||0) * 0.08); // wickets cut the runs still to come, never runs already scored
+  const low = Math.round((s.runs||0) + crr * oversLeft * Math.max(wf, 0.4));
+  return { low, high: low + 1, yesBhav: 100, noBhav: 102 };
 }
 
 function calculateMatchWinner(st) {
@@ -9963,86 +10012,116 @@ function placeBet(prediction, side, bhav, type, line) {
     user, type: type || 'next_ball', prediction, side, bhav, amount, liability, potentialWin,
     ballNumber: (state.score?.balls||0) + 1,
     overNumber: Math.floor((state.score?.balls||0) / 6) + 1,
-    line: line || null, status: 'pending', payout: 0, timestamp: Date.now()
+    deliv: (type || 'next_ball') === 'next_ball' && typeof state.deliveries === 'number' ? state.deliveries + 1 : undefined,
+    line: line || null, lineKind: (type==='session'||type==='lambi') ? 'total' : undefined, innings: state.innings || null,
+    status: 'pending', payout: 0, timestamp: Date.now()
   });
   saveMarket(state.matchId, market);
-  showToast((side === 'lagai' ? 'YES' : 'NO') + ' ' + prediction.toUpperCase() + ' @ ' + bhav + ' placed!');
+  showToast(betLabel({type: type || 'next_ball', prediction, side, bhav, line, overNumber: Math.floor((state.score?.balls||0) / 6) + 1}) + ' placed!');
   drawScoring();
 }
 
-function settleMarketBets(runs, extrasType, isWicket) {
+// Next-ball bets settle against the exact delivery they were placed on (wides, no-balls and wickets
+// included). Every server reply passes through syncFromServer, which calls this.
+function ballOutcome(d) {
+  if (!d) return null;
+  if (d.isWicket) return 'wicket';
+  if (d.extrasType === 'wide' || d.extrasType === 'noball') return 'extra';
+  if (d.runs >= 6) return 'six';
+  if (d.runs >= 4) return 'four';
+  if (d.runs >= 1) return 'single';   // 1, 2 or 3 runs
+  return 'dot';
+}
+function settleNextBallBets() {
   const market = getMarket(state.matchId);
-  if (!market || !market.bets.length) return;
-  const currentBall = state.score.balls;
-  let outcome = 'dot';
-  if (isWicket) outcome = 'wicket';
-  else if (extrasType === 'wide' || extrasType === 'noball') outcome = 'extra';
-  else if (runs >= 4) outcome = 'four';
-  else if (runs === 6) outcome = 'six';
-  else if (runs >= 1) outcome = 'single';
+  if (!market || !market.bets.length || typeof state.deliveries !== 'number') return;
+  const outcome = ballOutcome(state.lastDelivery);
   const wallets = getWallets();
-  let settled = false;
-  const results = []; // track what just settled for notifications
+  const results = [];
   market.bets.forEach(bet => {
-    if (bet.status !== 'pending') return;
-    if (bet.type === 'next_ball' && bet.ballNumber === currentBall) {
-      const matched = bet.prediction === outcome;
-      if (bet.side === 'lagai') {
-        if (matched) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
-        else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
-      } else {
-        if (!matched) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
-        else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
-      }
-      results.push(bet);
-      settled = true;
-    }
+    if (bet.status !== 'pending' || bet.type !== 'next_ball') return;
+    if (!bet.deliv) { _voidBet(bet, wallets); results.push(bet); return; }        // bet from the old app: refund
+    if (bet.innings && state.innings && bet.innings !== state.innings) { _voidBet(bet, wallets); results.push(bet); return; }
+    if (state.deliveries < bet.deliv) return;                                      // ball not bowled yet
+    if (state.deliveries > bet.deliv || !outcome) { _voidBet(bet, wallets); results.push(bet); return; } // missed it: refund
+    if (!wallets[bet.user]) wallets[bet.user] = { points: 1000, totalWon: 0, totalLost: 0, matchesPlayed: 0 };
+    const happened = bet.prediction === outcome;
+    const won = bet.side === 'lagai' ? happened : !happened;
+    if (won) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
+    else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
+    bet.result = outcome;
+    results.push(bet);
   });
-  if (settled) {
-    saveWallets(wallets); saveMarket(state.matchId, market);
-    results.forEach(b => {
-      if (b.status === 'won') {
-        showMarketResult(true, b.side.toUpperCase() + ' ' + b.prediction.toUpperCase() + ' @ ' + b.bhav, b.potentialWin, b.user);
-      } else {
-        showMarketResult(false, b.side.toUpperCase() + ' ' + b.prediction.toUpperCase() + ' @ ' + b.bhav, b.liability, b.user);
-      }
-    });
-  }
+  if (!results.length) return;
+  saveWallets(wallets); saveMarket(state.matchId, market);
+  results.forEach(b => {
+    if (b.status === 'void') return;
+    showMarketResult(b.status === 'won', betLabel(b), b.status === 'won' ? b.potentialWin : b.liability, b.user);
+  });
   recalculateLiveOdds();
 }
 
-function settleSessionBets() {
+// Session + lambi lines are TEAM TOTALS. YES wins at the YES number or more, NO wins at the NO
+// number or less (1-run gap, so exactly one side wins). Old bets said 'over'/'under'.
+function _lineSideYes(bet) { return bet.prediction === 'yes' || bet.prediction === 'over'; }
+function _settleLineBet(bet, total, wallets) {
+  if (!wallets[bet.user]) wallets[bet.user] = { points: 1000, totalWon: 0, totalLost: 0, matchesPlayed: 0 };
+  const won = _lineSideYes(bet) ? total >= bet.line : total <= bet.line;
+  if (won) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
+  else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
+  bet.settledAt = total;
+  return won;
+}
+function _voidBet(bet, wallets) {
+  bet.status = 'void'; bet.payout = bet.liability;
+  if (wallets[bet.user]) wallets[bet.user].points += bet.liability;
+}
+function betLabel(b) {
+  const yn = _lineSideYes(b) ? 'YES' : 'NO';
+  if (b.type === 'session') return 'SESSION ' + (b.overNumber||'') + ' ov \u00B7 ' + yn + ' ' + b.line + ' @ ' + b.bhav;
+  if (b.type === 'lambi') return 'LAMBI \u00B7 ' + yn + ' ' + b.line + ' @ ' + b.bhav;
+  if (b.type === 'match_winner') return (b.side==='lagai'?'LAGAI':'KHAI') + ' ' + b.prediction + ' @ ' + b.bhav;
+  const names = {dot:'DOT BALL', single:'1-3 RUNS', four:'FOUR', six:'SIX', wicket:'WICKET', extra:'WIDE / NO BALL'};
+  const nm = names[b.prediction] || String(b.prediction).toUpperCase();
+  const at = b.ballNumber ? 'Ball ' + formatOvers(b.ballNumber) + ' \u00B7 ' : '';
+  return at + (b.side==='lagai' ? nm : 'NOT ' + nm) + ' @ ' + b.bhav;
+}
+
+// Settles session bets whose over is done. inningsOver = settle every pending one on the final total.
+function settleSessionBets(inningsOver) {
   const market = getMarket(state.matchId);
   if (!market) return;
-  const overNum = Math.floor((state.score?.balls||0) / 6);
-  const overRuns = (state.thisOver||[]).reduce((s,b) => s + b.runs + (b.extrasRuns||0), 0);
+  const balls = state.score?.balls || 0;
+  const total = state.score?.runs || 0;
   const wallets = getWallets();
   let settled = false;
   market.bets.forEach(bet => {
-    if (bet.status !== 'pending' || bet.type !== 'session' || bet.overNumber !== overNum) return;
-    const won = bet.prediction === 'yes' ? overRuns > bet.line : overRuns < bet.line;
-    if (won) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
-    else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
+    if (bet.status !== 'pending' || bet.type !== 'session') return;
+    if (bet.innings && state.innings && bet.innings !== state.innings && !inningsOver) return;
+    if (!inningsOver && balls < bet.overNumber * 6) return;
+    if (bet.lineKind !== 'total') { _voidBet(bet, wallets); settled = true; return; } // old over-runs bet: refund
+    const won = _settleLineBet(bet, total, wallets);
     settled = true;
+    showMarketResult(won, betLabel(bet) + ' \u2022 score ' + total, won?bet.potentialWin:bet.liability, bet.user);
   });
   if (!market.sessionResults) market.sessionResults = [];
-  market.sessionResults.push({ over: overNum, actual: overRuns });
+  market.sessionResults.push({ over: Math.floor(balls/6), actual: total });
   if (settled) { saveWallets(wallets); saveMarket(state.matchId, market); }
 }
 
 function settleLambiBets() {
   const market = getMarket(state.matchId);
   if (!market) return;
+  try { settleSessionBets(true); } catch(e) {}
   const totalRuns = state.score?.runs || 0;
   const wallets = getWallets();
   let settled = false;
   market.bets.forEach(bet => {
     if (bet.status !== 'pending' || bet.type !== 'lambi') return;
-    const won = bet.prediction === 'yes' ? totalRuns > bet.line : totalRuns < bet.line;
-    if (won) { bet.status='won'; bet.payout=bet.liability+bet.potentialWin; wallets[bet.user].points+=bet.payout; wallets[bet.user].totalWon=(wallets[bet.user].totalWon||0)+bet.potentialWin; }
-    else { bet.status='lost'; wallets[bet.user].totalLost=(wallets[bet.user].totalLost||0)+bet.liability; }
+    if (bet.innings && state.innings && bet.innings !== state.innings) return;
+    const won = _settleLineBet(bet, totalRuns, wallets);
     settled = true;
-    showMarketResult(won, bet.side.toUpperCase()+' LAMBI '+bet.prediction.toUpperCase()+' '+bet.line+' @ '+bet.bhav, won?bet.potentialWin:bet.liability, bet.user);
+    showMarketResult(won, betLabel(bet) + ' \u2022 total ' + totalRuns, won?bet.potentialWin:bet.liability, bet.user);
   });
   if (settled) { saveWallets(wallets); saveMarket(state.matchId, market); }
 }
@@ -10203,39 +10282,39 @@ function renderMarket() {
       html += '<span style="color:#94a3b8">' + (an.bowler||'-') + ' <span style="color:#fff;font-weight:700">Eco ' + (an.bowler_eco||'?') + '</span>' + (an.bowler_balls >= 30 ? '' : '<span style="color:#475569;font-size:9px"> (limited data)</span>') + '</span>';
       html += '</div>';
     }
-    html += '<div style="background:#1e293b;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:11px;color:#94a3b8;line-height:1.5">\uD83D\uDCA1 Pick what you think will happen next ball. <b style="color:#22c55e">YES</b> = it happens, <b style="color:#fca5a5">NO</b> = it won\'t.<br>Win = your bet \u00D7 odds. Lose = your stake.</div>';
-    html += '<div style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:6px">NEXT BALL \u00B7 Ball ' + formatOvers((s.balls||0)+1) + '</div>';
-    const outcomes = [
-      {key:'dot',label:'\u00B7 Dot',c:'#6b7280'},{key:'single',label:'1 Run',c:'#3b82f6'},
-      {key:'four',label:'4 FOUR',c:'#f59e0b'},{key:'six',label:'6 SIX',c:'#22c55e'},
-      {key:'wicket',label:'W WKT',c:'#ef4444'},{key:'extra',label:'Wd Extra',c:'#a855f7'}
-    ];
-    html += '<table style="width:100%;border-collapse:collapse;font-size:12px">';
-    html += '<tr style="color:#64748b;font-size:9px;font-weight:700"><td></td><td style="text-align:center;padding:4px">YES (it happens)</td><td style="text-align:center;padding:4px">NO (won\'t happen)</td></tr>';
-    outcomes.forEach(o => {
-      const b = bhav[o.key];
-      html += '<tr style="border-top:1px solid #1e293b">';
-      html += '<td style="padding:8px 4px;font-weight:800;color:' + o.c + '">' + o.label + '</td>';
-      html += '<td style="text-align:center;padding:4px"><button onclick="state._selectedBet={prediction:\''+o.key+'\',side:\'lagai\',bhav:'+b.lagai+'};drawScoring()" style="padding:8px 0;width:100%;border-radius:6px;font-weight:900;font-size:13px;cursor:pointer;touch-action:manipulation;background:' + (state._selectedBet?.prediction===o.key&&state._selectedBet?.side==='lagai'?'#166534':'#14532d') + ';color:#22c55e;border:1px solid #22c55e44">YES ' + b.lagai + arrow(o.key,'lagai') + '</button></td>';
-      html += '<td style="text-align:center;padding:4px"><button onclick="state._selectedBet={prediction:\''+o.key+'\',side:\'khai\',bhav:'+b.khai+'};drawScoring()" style="padding:8px 0;width:100%;border-radius:6px;font-weight:900;font-size:13px;cursor:pointer;touch-action:manipulation;background:' + (state._selectedBet?.prediction===o.key&&state._selectedBet?.side==='khai'?'#7f1d1d':'#450a0a') + ';color:#fca5a5;border:1px solid #ef444444">NO ' + b.khai + arrow(o.key,'khai') + '</button></td>';
-      html += '</tr>';
+    // Simple next-ball market: pick a stake, tap what you think happens, see exactly what you win.
+    // (No "NO" column here: laying a 4% outcome at 2400 confused everyone.)
+    html += '<div style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:6px">NEXT BALL · Ball ' + formatOvers((s.balls||0)+1) + ' · what will happen?</div>';
+    html += '<div style="display:flex;gap:4px;margin-bottom:8px;align-items:center"><span style="font-size:10px;color:#64748b;margin-right:2px">Bet</span>';
+    [50,100,200,500].forEach(a => {
+      html += '<button onclick="state._betAmount='+a+';drawScoring()" style="flex:1;padding:7px 0;border-radius:6px;font-size:12px;font-weight:800;cursor:pointer;touch-action:manipulation;background:' + (amt===a?'#14532d':'#1e293b') + ';border:1px solid ' + (amt===a?'#22c55e':'#334155') + ';color:' + (amt===a?'#22c55e':'#94a3b8') + '">' + a + '</button>';
     });
-    html += '</table>';
-
-    if (state._selectedBet) {
+    html += '</div>';
+    const outcomes = [
+      {key:'dot',label:'Dot ball',ic:'·',c:'#9ca3af'},{key:'single',label:'1, 2 or 3 runs',ic:'1-3',c:'#3b82f6'},
+      {key:'four',label:'FOUR',ic:'4',c:'#f59e0b'},{key:'six',label:'SIX',ic:'6',c:'#22c55e'},
+      {key:'wicket',label:'WICKET',ic:'W',c:'#ef4444'},{key:'extra',label:'Wide / No ball',ic:'Wd',c:'#a855f7'}
+    ];
+    outcomes.forEach(o => {
+      const b = bhav[o.key]; if (!b) return;
+      const pct = Math.round(10000 / (b.lagai + 100));            // chance implied by the price
+      const winAmt = Math.round(amt * b.lagai / 100);
+      const sel = state._selectedBet?.prediction === o.key;
+      html += '<button class="bc-ball-pick" data-k="'+o.key+'" onclick="state._selectedBet={prediction:\''+o.key+'\',side:\'lagai\',bhav:'+b.lagai+'};drawScoring()" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:10px;cursor:pointer;touch-action:manipulation;text-align:left;background:' + (sel?'#14532d':'#1e293b') + ';border:2px solid ' + (sel?'#22c55e':'#1e293b') + '">';
+      html += '<span style="min-width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;background:' + o.c + '22;color:' + o.c + '">' + o.ic + '</span>';
+      html += '<span style="flex:1"><span style="display:block;font-weight:800;font-size:14px;color:#fff">' + o.label + '</span>';
+      html += '<span style="display:flex;align-items:center;gap:6px;margin-top:3px"><span style="flex:1;max-width:90px;height:4px;border-radius:2px;background:#334155;overflow:hidden"><span style="display:block;height:100%;width:' + Math.min(100,pct) + '%;background:' + o.c + '"></span></span><span style="font-size:10px;color:#94a3b8">' + pct + '% chance</span></span></span>';
+      html += '<span style="text-align:right"><span style="display:block;font-size:10px;color:#64748b">win</span><span style="font-weight:900;font-size:17px;color:#22c55e">+' + winAmt + arrow(o.key,'lagai') + '</span></span>';
+      html += '</button>';
+    });
+    if (state._selectedBet && state._selectedBet.side === 'lagai' && bhav[state._selectedBet.prediction]) {
       const sb = state._selectedBet;
-      const liab = sb.side === 'lagai' ? amt : Math.round(amt * sb.bhav / 100);
-      const win = sb.side === 'lagai' ? Math.round(amt * sb.bhav / 100) : amt;
-      html += '<div style="margin-top:10px;padding:8px;background:#1e293b;border-radius:8px">';
-      html += '<div style="font-size:10px;color:#94a3b8;margin-bottom:6px">' + (sb.side==='lagai'?'YES':'NO') + ' ' + sb.prediction.toUpperCase() + ' @ ' + sb.bhav + ' \u2022 Risk: ' + liab + ' \u2022 Win: ' + win + '</div>';
-      html += '<div style="display:flex;gap:4px;margin-bottom:8px">';
-      [50,100,200,500].forEach(a => {
-        html += '<button onclick="state._betAmount='+a+';drawScoring()" style="flex:1;padding:6px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;touch-action:manipulation;background:' + (amt===a?'#334155':'#1e293b') + ';border:1px solid ' + (amt===a?'#22c55e':'#334155') + ';color:' + (amt===a?'#22c55e':'#94a3b8') + '">' + a + '</button>';
-      });
-      html += '<button onclick="state._betAmount='+balance+';drawScoring()" style="flex:1;padding:6px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;touch-action:manipulation;background:#1e293b;border:1px solid #f59e0b44;color:#f59e0b">ALL</button>';
-      html += '</div>';
-      html += '<button onclick="placeBet(\''+sb.prediction+'\',\''+sb.side+'\','+sb.bhav+')" style="width:100%;padding:10px;border-radius:8px;font-weight:900;font-size:14px;cursor:pointer;touch-action:manipulation;border:none;color:#fff;background:' + (sb.side==='lagai'?'linear-gradient(135deg,#16a34a,#15803d)':'linear-gradient(135deg,#ef4444,#dc2626)') + '">' + (sb.side==='lagai'?'YES (FOR)':'NO (AGAINST)') + ' \u2022 ' + amt + ' pts</button>';
-      html += '</div>';
+      const o = outcomes.find(x => x.key === sb.prediction) || {label: sb.prediction};
+      const win = Math.round(amt * sb.bhav / 100);
+      html += '<button onclick="placeBet(\''+sb.prediction+'\',\'lagai\','+sb.bhav+')" style="width:100%;margin-top:4px;padding:13px;border-radius:10px;font-weight:900;font-size:15px;cursor:pointer;touch-action:manipulation;border:none;color:#fff;background:linear-gradient(135deg,#16a34a,#15803d)">Bet ' + amt + ' on ' + o.label + ' → win ' + win + '</button>';
+      html += '<div style="text-align:center;font-size:10px;color:#64748b;margin-top:4px">If it doesn\'t happen you lose ' + amt + '.</div>';
+    } else {
+      html += '<div style="text-align:center;font-size:11px;color:#64748b;margin-top:4px">Tap one to bet. If it happens you win the amount shown; if not you lose your bet.</div>';
     }
   } else if (tab === 'session') {
     const overNum = Math.floor((s.balls||0) / 6) + 1;
@@ -10250,17 +10329,20 @@ function renderMarket() {
       const sessKhai  = srvSess ? srvSess.khai  : 92;
       const runsNow   = srvSess ? srvSess.runs_so_far : (state.thisOver||[]).reduce((a,b)=>a+b.runs+(b.extrasRuns||0),0);
       if (underLine !== null && overLine !== null) {
-        html += '<div style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:6px">SESSION \u00B7 Over ' + overNum + ' <span style="font-weight:400;color:#475569">(' + (6-ballsLeft) + '/6 balls)</span></div>';
+        // Show the line as the TEAM TOTAL at the end of this over (e.g. 55 / 56), not runs in the over
+        const startRuns = (s.runs||0) - runsNow;
+        const noTotal = startRuns + underLine, yesTotal = startRuns + overLine;
+        html += '<div style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:6px">SESSION \u00B7 Score after ' + overNum + ' over' + (overNum>1?'s':'') + ' <span style="font-weight:400;color:#475569">(' + (6-ballsLeft) + '/6 balls)</span></div>';
         html += '<div style="text-align:center;padding:12px;background:#1e293b;border-radius:8px;margin-bottom:8px">';
-        html += '<div style="font-size:26px;font-weight:900;color:#fff">' + underLine + '<span style="color:#64748b;font-size:16px;margin:0 8px">/</span>' + overLine + '</div>';
-        html += '<div style="font-size:10px;color:#64748b;margin-top:2px">Under ' + underLine + ' \u00B7 Over ' + overLine + '</div>';
-        html += '<div style="font-size:11px;color:#94a3b8;margin-top:4px">Current: ' + runsNow + ' runs \u00B7 ' + ballsLeft + ' ball' + (ballsLeft>1?'s':'') + ' left</div>';
+        html += '<div style="font-size:26px;font-weight:900;color:#fff">' + noTotal + '<span style="color:#64748b;font-size:16px;margin:0 8px">/</span>' + yesTotal + '</div>';
+        html += '<div style="font-size:10px;color:#64748b;margin-top:2px">NO ' + noTotal + ' or less \u00B7 YES ' + yesTotal + ' or more</div>';
+        html += '<div style="font-size:11px;color:#94a3b8;margin-top:4px">Now: ' + (s.runs||0) + ' \u00B7 needs ' + Math.max(0, yesTotal-(s.runs||0)) + ' off ' + ballsLeft + ' ball' + (ballsLeft>1?'s':'') + ' for YES</div>';
         if (srvSess && srv.analysis) {
           html += '<div style="font-size:10px;color:#64748b;margin-top:4px">' + srv.analysis.phase + ' \u00B7 ' + (srv.analysis.striker||'') + ' SR:' + (srv.analysis.striker_sr||'') + ' \u00B7 ' + (srv.analysis.bowler||'') + ' Eco:' + (srv.analysis.bowler_eco||'') + '</div>';
         }
         html += '<div style="display:flex;gap:8px;margin-top:10px">';
-        html += '<button onclick="placeBet(\'over\',\'lagai\',' + sessLagai + ',\'session\',' + overLine + ')" style="flex:1;padding:12px;border-radius:8px;font-weight:900;font-size:14px;background:#1e3a5f;border:2px solid #3b82f6;color:#3b82f6;cursor:pointer;touch-action:manipulation">OVER ' + overLine + '<br><span style="font-size:11px;font-weight:600">Lagai ' + sessLagai + '</span></button>';
-        html += '<button onclick="placeBet(\'under\',\'lagai\',' + sessKhai + ',\'session\',' + underLine + ')" style="flex:1;padding:12px;border-radius:8px;font-weight:900;font-size:14px;background:#3b1a1a;border:2px solid #f97316;color:#f97316;cursor:pointer;touch-action:manipulation">UNDER ' + underLine + '<br><span style="font-size:11px;font-weight:600">Lagai ' + sessKhai + '</span></button>';
+        html += '<button onclick="placeBet(\'no\',\'lagai\',' + sessKhai + ',\'session\',' + noTotal + ')" style="flex:1;padding:12px;border-radius:8px;font-weight:900;font-size:14px;background:#450a0a;border:2px solid #ef4444;color:#fca5a5;cursor:pointer;touch-action:manipulation">NO ' + noTotal + '<br><span style="font-size:11px;font-weight:600">Lagai ' + sessKhai + '</span></button>';
+        html += '<button onclick="placeBet(\'yes\',\'lagai\',' + sessLagai + ',\'session\',' + yesTotal + ')" style="flex:1;padding:12px;border-radius:8px;font-weight:900;font-size:14px;background:#14532d;border:2px solid #22c55e;color:#22c55e;cursor:pointer;touch-action:manipulation">YES ' + yesTotal + '<br><span style="font-size:11px;font-weight:600">Lagai ' + sessLagai + '</span></button>';
         html += '</div></div>';
       } else {
         html += '<div style="text-align:center;color:#64748b;padding:20px">Calculating session odds...</div>';
@@ -10278,11 +10360,11 @@ function renderMarket() {
     html += '<div style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin:12px 0 6px">LAMBI \u00B7 Innings Total</div>';
     html += '<div style="text-align:center;padding:12px;background:#1e293b;border-radius:8px">';
     html += '<div style="font-size:24px;font-weight:900;color:#fff">' + lambiLow + '<span style="color:#64748b;font-size:16px;margin:0 8px">/</span>' + lambiHigh + '</div>';
-    if (srvLambi) { html += '<div style="font-size:10px;color:#64748b;margin-top:2px">Under ' + lambiLow + ' \u00B7 Over ' + lambiHigh + ' \u00B7 Proj: ' + srvLambi.projected + '</div>'; }
+    html += '<div style="font-size:10px;color:#64748b;margin-top:2px">NO ' + lambiLow + ' or less \u00B7 YES ' + lambiHigh + ' or more' + (srvLambi ? ' \u00B7 Proj: ' + srvLambi.projected : '') + '</div>';
     html += '<div style="font-size:11px;color:#94a3b8;margin-top:4px">Current: ' + s.runs + '/' + s.wickets + ' (' + formatOvers(s.balls) + ' ov)</div>';
     html += '<div style="display:flex;gap:8px;margin-top:10px">';
-    html += '<button onclick="placeBet(\'over\',\'lagai\',' + lambiYes + ',\'lambi\',' + lambiHigh + ')" style="flex:1;padding:10px;border-radius:8px;font-weight:800;font-size:13px;background:#1e3a5f;border:2px solid #3b82f6;color:#3b82f6;cursor:pointer;touch-action:manipulation">OVER ' + lambiHigh + ' \u00B7 Lagai ' + lambiYes + '</button>';
-    html += '<button onclick="placeBet(\'under\',\'lagai\',' + lambiNo + ',\'lambi\',' + lambiLow + ')" style="flex:1;padding:10px;border-radius:8px;font-weight:800;font-size:13px;background:#3b1a1a;border:2px solid #f97316;color:#f97316;cursor:pointer;touch-action:manipulation">UNDER ' + lambiLow + ' \u00B7 Lagai ' + lambiNo + '</button>';
+    html += '<button onclick="placeBet(\'no\',\'lagai\',' + lambiNo + ',\'lambi\',' + lambiLow + ')" style="flex:1;padding:10px;border-radius:8px;font-weight:800;font-size:13px;background:#450a0a;border:2px solid #ef4444;color:#fca5a5;cursor:pointer;touch-action:manipulation">NO ' + lambiLow + ' \u00B7 Lagai ' + lambiNo + '</button>';
+    html += '<button onclick="placeBet(\'yes\',\'lagai\',' + lambiYes + ',\'lambi\',' + lambiHigh + ')" style="flex:1;padding:10px;border-radius:8px;font-weight:800;font-size:13px;background:#14532d;border:2px solid #22c55e;color:#22c55e;cursor:pointer;touch-action:manipulation">YES ' + lambiHigh + ' \u00B7 Lagai ' + lambiYes + '</button>';
     html += '</div></div>';
   } else if (tab === 'lambi') {
     // Match winner
@@ -10357,7 +10439,7 @@ function renderMarket() {
     activeBets.forEach(b => {
       const col = b.side === 'lagai' ? '#22c55e' : '#fca5a5';
       html += '<div style="padding:6px 8px;background:#1e293b;border-radius:6px;margin-bottom:4px;border-left:3px solid ' + col + '">';
-      html += '<span style="color:' + col + ';font-weight:800;font-size:11px">' + (b.side==='lagai'?'YES':'NO') + ' ' + b.prediction.toUpperCase() + ' @ ' + b.bhav + '</span>';
+      html += '<span style="color:' + col + ';font-weight:800;font-size:11px">' + betLabel(b) + '</span>';
       html += '<span style="color:#64748b;font-size:10px;float:right">Risk: ' + b.liability + ' | Win: ' + b.potentialWin + '</span></div>';
     });
     html += '</div>';
@@ -10368,10 +10450,11 @@ function renderMarket() {
       const won = b.status === 'won';
       html += '<div style="padding:8px 10px;margin-bottom:4px;border-radius:8px;border-left:4px solid ' + (won?'#22c55e':'#ef4444') + ';background:' + (won?'rgba(20,83,45,0.3)':'rgba(127,29,29,0.3)') + '">';
       html += '<div style="display:flex;justify-content:space-between;align-items:center">';
-      html += '<span style="font-size:12px;font-weight:700;color:' + (won?'#22c55e':'#fca5a5') + '">' + (won?'\u2705 WON':'\u274C LOST') + '</span>';
-      html += '<span style="font-size:14px;font-weight:900;color:' + (won?'#22c55e':'#ef4444') + '">' + (won?'+'+b.potentialWin:'-'+b.liability) + ' pts</span>';
+      const isVoid = b.status === 'void';
+      html += '<span style="font-size:12px;font-weight:700;color:' + (isVoid?'#94a3b8':won?'#22c55e':'#fca5a5') + '">' + (isVoid?'\u21A9 REFUNDED':won?'\u2705 WON':'\u274C LOST') + '</span>';
+      html += '<span style="font-size:14px;font-weight:900;color:' + (isVoid?'#94a3b8':won?'#22c55e':'#ef4444') + '">' + (isVoid?'0':won?'+'+b.potentialWin:'-'+b.liability) + ' pts</span>';
       html += '</div>';
-      html += '<div style="font-size:10px;color:#94a3b8;margin-top:2px">' + (b.side==='lagai'?'YES':'NO') + ' ' + b.prediction.toUpperCase() + ' @ ' + b.bhav + ' \u2022 Stake: ' + b.amount + '</div>';
+      html += '<div style="font-size:10px;color:#94a3b8;margin-top:2px">' + betLabel(b) + ' \u2022 Stake: ' + b.amount + '</div>';
       html += '</div>';
     });
     html += '</div>';
@@ -11443,6 +11526,7 @@ function _helpTab(tab) {
         <span style="width:40px;height:40px;border-radius:12px;background:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:20px">🎬</span>
         <div><div style="font-weight:700;font-size:15px;color:var(--text)">Match Highlights</div><div style="font-size:12px;color:var(--text2)">Browse clips from all past matches</div></div>
       </button>
+      <div style="padding:10px 12px 4px"><div style="font-weight:700;font-size:15px;color:var(--text);margin-bottom:8px">Scoring level</div><div id="cb-more-level"></div></div>
       <div style="border-top:1px solid var(--border);margin:8px 0"></div>
       <button onclick="document.getElementById('cb-more-sheet').style.display='none';showHelpModal()" style="display:flex;align-items:center;gap:14px;padding:14px 12px;border:none;background:none;width:100%;text-align:left;cursor:pointer;border-radius:10px;touch-action:manipulation">
         <span style="width:40px;height:40px;border-radius:12px;background:#0ea5e9;display:flex;align-items:center;justify-content:center;font-size:20px">❓</span>
@@ -11481,7 +11565,7 @@ if(window.speechSynthesis) {
     <svg viewBox="0 0 24 24" fill="currentColor" width="26" height="26"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
     <span style="font-size:13px;font-weight:600">Players</span>
   </button>
-  <button id="tab-more" onclick="_closeSheets();_setTab('tab-more');document.getElementById('cb-more-sheet').style.display='flex'" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:none;background:none;cursor:pointer;touch-action:manipulation;color:var(--text2);padding:0">
+  <button id="tab-more" onclick="_closeSheets();_setTab('tab-more');document.getElementById('cb-more-level').innerHTML=levelPicker('more');document.getElementById('cb-more-sheet').style.display='flex'" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:none;background:none;cursor:pointer;touch-action:manipulation;color:var(--text2);padding:0">
     <svg viewBox="0 0 24 24" fill="currentColor" width="26" height="26"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
     <span style="font-size:13px;font-weight:600">More</span>
   </button>
