@@ -3729,7 +3729,8 @@ function pauseBtnHTML(compact) {
 function drawScoring() {
   if (_lvMarketOn()) { _lvMarketDraw(); return; }   // a viewer's Betting tab: the market draws there, never the scoring screen
   try { bcTrack(); } catch(e) {}
-  try { _drawScoringInner(); if (document.getElementById('gp')) gpFit(); _drawPausePill(); } catch(e) {
+  const _mk = document.getElementById('bc-mkt'), _mkY = _mk ? _mk.scrollTop : 0;   // keep the Market where the user scrolled it
+  try { _drawScoringInner(); if (document.getElementById('gp')) gpFit(); _drawPausePill(); const m2 = _mkY && document.getElementById('bc-mkt'); if (m2) m2.scrollTop = _mkY; } catch(e) {
     console.error('drawScoring error:', e);
     try { _drawScoringInner(); } catch(e2) {
       console.error('drawScoring retry failed:', e2);
@@ -10612,6 +10613,14 @@ async function placeBet(prediction, side, bhav, type, line) {
 
 // Next-ball bets settle against the exact delivery they were placed on (wides, no-balls and wickets
 // included). Every server reply passes through syncFromServer, which calls this.
+// When an open bet is decided, and what a wide or no-ball does to it, in one plain line.
+function _betSettlesNote(b) {
+  if (b.type === 'next_ball') return 'decided by the next delivery \u2014 a wide or no-ball counts as \u201cWide / No ball\u201d';
+  if (b.type === 'session') return 'decided when over ' + b.overNumber + ' ends \u2014 wides and no-balls add their runs, and the over still needs 6 fair balls';
+  if (b.type === 'lambi') return 'decided when the innings ends \u2014 wides and no-balls add their runs to the total';
+  if (b.type === 'match_winner') return 'decided when the match ends';
+  return 'waiting for the result';
+}
 function ballOutcome(d) {
   if (!d) return null;
   if (d.isWicket) return 'wicket';
@@ -10768,7 +10777,9 @@ function renderMarket() {
     return '';
   }
 
-  let html = '<div style="background:#0f1729;padding:10px 12px;border-radius:12px 12px 0 0;display:flex;justify-content:space-between;align-items:center">';
+  // coins, score, this over and the tabs stay pinned while the rates scroll underneath
+  let html = '<div id="bc-mkt-top" style="position:sticky;top:0;z-index:6;box-shadow:0 6px 12px rgba(0,0,0,.35)">';
+  html += '<div style="background:#0f1729;padding:10px 12px;border-radius:12px 12px 0 0;display:flex;justify-content:space-between;align-items:center">';
   if (user) {
     html += '<div><span style="color:#94a3b8;font-size:11px">\u{1F464} </span><span style="color:#fff;font-weight:800;font-size:13px">' + _escHtml(user) + '</span></div>';
     html += '<div style="display:flex;align-items:center;gap:8px"><span style="color:#f59e0b;font-weight:900;font-size:14px">\u{1F4B0} ' + balance + '</span>';
@@ -10784,7 +10795,11 @@ function renderMarket() {
   html += '<span style="color:#94a3b8;font-size:11px">(' + formatOvers(s.balls) + '/' + totalOv + ' ov)</span></div>';
   html += '<div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:2px">';
   html += '<span>\u{1F3CF} ' + _escHtml(os.name) + '* ' + os.runs + '(' + os.balls + ')</span>';
-  html += '<span>\u26BE ' + _escHtml(bw.name) + ' ' + formatOvers(bw.balls) + '-' + bw.runs + '-' + bw.wickets + '</span></div></div>';
+  html += '<span>\u26BE ' + _escHtml(bw.name) + ' ' + formatOvers(bw.balls) + '-' + bw.runs + '-' + bw.wickets + '</span></div>';
+  const _ov = state.thisOver || [];
+  html += '<div id="bc-mkt-over" style="display:flex;align-items:center;gap:5px;margin-top:6px;overflow-x:auto;scrollbar-width:none"><span style="font-size:10px;color:#64748b;font-weight:700;margin-right:2px">THIS OVER</span>' +
+    (_ov.length ? _ov.map(b => { const bc = ballClass(b); const bg = bc.includes('green') ? '#16a34a' : bc.includes('amber') || bc.includes('yellow') ? '#d97706' : bc.includes('red') ? '#dc2626' : bc.includes('purple') ? '#7c3aed' : bc.includes('blue') ? '#2563eb' : '#475569';
+      return '<span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 4px;border-radius:12px;background:' + bg + ';color:#fff;font-size:10.5px;font-weight:800;flex-shrink:0">' + ballSymbol(b) + '</span>'; }).join('') : '<span style="font-size:11px;color:#64748b">new over</span>') + '</div></div>';
 
   html += '<div style="display:flex;background:#0f1729;border-bottom:1px solid #1e293b">';
   ['ball','session','lambi','history'].forEach(t => {
@@ -10798,6 +10813,7 @@ function renderMarket() {
   const suspended = (marketSuspended() || paused) && tab !== 'history';
   if (paused) html += '<div id="bc-mkt-paused" style="background:#7f1d1d;color:#fecaca;text-align:center;font-weight:800;font-size:13px;padding:8px">\u23F8 Ball in play \u2014 betting is paused</div>';
   else if (suspended) { setTimeout(refreshBhav, 0); html += '<div id="bc-mkt-susp" style="background:#78350f;color:#fde68a;text-align:center;font-weight:800;font-size:13px;padding:8px">\u23F3 Ball done \u2014 new rates loading\u2026</div>'; }
+  html += '</div>';
   html += '<div style="background:#0f1729;padding:10px 12px' + (suspended ? ';opacity:.45;pointer-events:none' : '') + '">';
 
   if (!isMarketReady()) {
@@ -10970,7 +10986,8 @@ function renderMarket() {
       const col = b.side === 'lagai' ? '#22c55e' : '#fca5a5';
       html += '<div style="padding:6px 8px;background:#1e293b;border-radius:6px;margin-bottom:4px;border-left:3px solid ' + col + '">';
       html += '<span style="color:' + col + ';font-weight:800;font-size:11px">' + betLabel(b) + '</span>';
-      html += '<span style="color:#64748b;font-size:10px;float:right">Risk: ' + b.liability + ' | Win: ' + b.potentialWin + '</span></div>';
+      html += '<span style="color:#64748b;font-size:10px;float:right">Risk: ' + b.liability + ' | Win: ' + b.potentialWin + '</span>';
+      html += '<div style="color:#94a3b8;font-size:10.5px;margin-top:3px">\u23F3 Open \u00B7 ' + _betSettlesNote(b) + '</div></div>';
     });
     html += '</div>';
   }
@@ -11011,7 +11028,8 @@ function renderMarket() {
 
   html += '<div style="text-align:center;padding:8px;background:#0a1222;border-radius:0 0 12px 12px;font-size:10px;color:#334155">Box Cricket Scorer</div>';
 
-  return '<div class="mx-2 mt-2 no-print" style="border-radius:12px;overflow:hidden;border:1px solid #1e293b">' + html + '</div>';
+  // the Market scrolls inside its own box (the scoring page is one screen tall), header pinned at its top
+  return '<div id="bc-mkt" class="mx-2 mt-2 no-print" style="border-radius:12px;border:1px solid #1e293b;flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin-bottom:calc(8px + env(safe-area-inset-bottom,0px))">' + html + '</div>';
 }
 
 // Betting points table (all-time, from the server). Drawn as an empty box first, filled when the board arrives.
