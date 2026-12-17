@@ -720,13 +720,19 @@ function _showTabBar(show) {
   const app = document.getElementById('app');
   if(app) app.style.paddingBottom = show ? safeOffset : '0';
 }
+// A random code made once on this phone: counts different phones, says nothing about who it is
+function _deviceId() {
+  let d = localStorage.getItem('bc_did');
+  if (!/^[a-f0-9]{16}$/.test(d || '')) { const b = new Uint8Array(8); crypto.getRandomValues(b); d = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('bc_did', d); }
+  return d;
+}
 function _logVisit(page, param) {
   try {
     const ua = navigator.userAgent;
     const isMobile = /iPhone|iPad|Android/.test(ua);
     const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'Desktop';
-    const user = (() => { try { const u = JSON.parse(localStorage.getItem('cricket_user')||'null'); return u?.name||u?.phone||'Guest'; } catch(e) { return 'Guest'; } })();
-    apiCall('log_visitor', { page: page+(param?'/'+param:''), device, user, ua: ua.slice(0,120), ts: Date.now() }).catch(()=>{});
+    const user = (_getUserProfile() || {}).name || 'Guest';
+    apiCall('log_visitor', { page: page+(param?'/'+param:''), device, user, did: _deviceId() }).catch(()=>{});
   } catch(e) {}
 }
 
@@ -10999,6 +11005,17 @@ async function refreshBhav() {
   if (state._scoringMode === 'market' || _lvMarketOn()) drawScoring();
 }
 
+// 1613 → "16×", 104 → "1.04×": a rate is what you win for every 100 you bet
+function _mult(rate) { const x = rate / 100; return (x >= 10 ? Math.round(x) : +x.toFixed(2)) + '\u00D7'; }
+function _winLine(noRate, yesRate) {
+  const a = state._betAmount || 100;
+  return '<div class="bc-winline" style="font-size:11px;color:#94a3b8;margin-top:8px;line-height:1.5">Bet ' + a + ': NO wins ' + Math.round(a * noRate / 100).toLocaleString('en-IN') + ' (' + _mult(noRate) + ') \u00B7 YES wins ' + Math.round(a * yesRate / 100).toLocaleString('en-IN') + ' (' + _mult(yesRate) + ')</div>';
+}
+function _mktClosed(title, why) {
+  return '<div style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:6px">' + title + '</div>'
+    + '<div class="bc-mkt-closed" style="text-align:center;padding:14px 12px;background:#1e293b;border-radius:8px;color:#cbd5e1;font-size:13px;line-height:1.45"><div style="font-weight:900;font-size:15px;color:#fbbf24;margin-bottom:4px">\u{1F512} Closed</div>' + why + '</div>';
+}
+
 function renderMarket() {
   const user = state._marketUser;
   const balance = user ? getUserBalance(user) : 0;
@@ -11108,7 +11125,7 @@ function renderMarket() {
       html += '<span style="min-width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;background:' + o.c + '22;color:' + o.c + '">' + o.ic + '</span>';
       html += '<span style="flex:1"><span style="display:block;font-weight:800;font-size:14px;color:#fff">' + o.label + '</span>';
       html += '<span style="display:flex;align-items:center;gap:6px;margin-top:3px"><span style="flex:1;max-width:90px;height:4px;border-radius:2px;background:#334155;overflow:hidden"><span style="display:block;height:100%;width:' + Math.min(100,pct) + '%;background:' + o.c + '"></span></span><span style="font-size:10px;color:#94a3b8">' + pct + '% chance</span></span></span>';
-      html += '<span style="text-align:right"><span style="display:block;font-size:10px;color:#64748b">win</span><span style="font-weight:900;font-size:17px;color:#22c55e">+' + winAmt + arrow(o.key,'lagai') + '</span></span>';
+      html += '<span style="text-align:right"><span style="display:block;font-size:10px;color:#64748b">win</span><span style="font-weight:900;font-size:17px;color:#22c55e">+' + winAmt.toLocaleString('en-IN') + arrow(o.key,'lagai') + '</span><span class="bc-mult" style="display:block;font-size:10.5px;color:#94a3b8;font-weight:700">' + _mult(b.lagai) + ' your bet</span></span>';
       html += '</button>';
     });
     if (state._selectedBet && state._selectedBet.side === 'lagai' && bhav[state._selectedBet.prediction]) {
@@ -11132,7 +11149,9 @@ function renderMarket() {
       const sessLagai = srvSess ? srvSess.lagai : 90;
       const sessKhai  = srvSess ? srvSess.khai  : 92;
       const runsNow   = srvSess ? srvSess.runs_so_far : (state.thisOver||[]).reduce((a,b)=>a+b.runs+(b.extrasRuns||0),0);
-      if (underLine !== null && overLine !== null) {
+      if (srvSess && srvSess.closed) {
+        html += _mktClosed('SESSION', 'The chase is nearly decided \u2014 no fair line left this over. Try the Winner market.');
+      } else if (underLine !== null && overLine !== null) {
         // Show the line as the TEAM TOTAL at the end of this over (e.g. 55 / 56), not runs in the over
         const startRuns = (s.runs||0) - runsNow;
         const noTotal = startRuns + underLine, yesTotal = startRuns + overLine;
@@ -11147,7 +11166,7 @@ function renderMarket() {
         html += '<div style="display:flex;gap:8px;margin-top:10px">';
         html += '<button onclick="placeBet(\'no\',\'lagai\',' + sessKhai + ',\'session\',' + noTotal + ')" style="flex:1;padding:12px;border-radius:8px;font-weight:900;font-size:14px;background:#450a0a;border:2px solid #ef4444;color:#fca5a5;cursor:pointer;touch-action:manipulation">NO ' + noTotal + '<br><span style="font-size:11px;font-weight:600">Lagai ' + sessKhai + '</span></button>';
         html += '<button onclick="placeBet(\'yes\',\'lagai\',' + sessLagai + ',\'session\',' + yesTotal + ')" style="flex:1;padding:12px;border-radius:8px;font-weight:900;font-size:14px;background:#14532d;border:2px solid #22c55e;color:#22c55e;cursor:pointer;touch-action:manipulation">YES ' + yesTotal + '<br><span style="font-size:11px;font-weight:600">Lagai ' + sessLagai + '</span></button>';
-        html += '</div></div>';
+        html += '</div>' + _winLine(sessKhai, sessLagai) + '</div>';
         html += sessionBoxNote(overNum);
       } else {
         html += '<div style="text-align:center;color:#64748b;padding:20px">Calculating session odds...</div>';
@@ -11162,6 +11181,9 @@ function renderMarket() {
     const lambiHigh = srvLambi ? srvLambi.over      : lambi.high;
     const lambiYes  = srvLambi ? srvLambi.lagai     : lambi.yesBhav;
     const lambiNo   = srvLambi ? srvLambi.khai      : lambi.noBhav;
+    if (srvLambi && srvLambi.closed) {
+      html += '<div style="margin-top:12px">' + _mktClosed('LAMBI \u00B7 Innings Total', 'The innings stops at the target, so the total is nearly certain. Lambi is closed \u2014 try the Winner market.') + '</div>';
+    } else {
     html += '<div style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin:12px 0 6px">LAMBI \u00B7 Innings Total</div>';
     html += '<div style="text-align:center;padding:12px;background:#1e293b;border-radius:8px">';
     html += '<div style="font-size:24px;font-weight:900;color:#fff">' + lambiLow + '<span style="color:#64748b;font-size:16px;margin:0 8px">/</span>' + lambiHigh + '</div>';
@@ -11170,7 +11192,8 @@ function renderMarket() {
     html += '<div style="display:flex;gap:8px;margin-top:10px">';
     html += '<button onclick="placeBet(\'no\',\'lagai\',' + lambiNo + ',\'lambi\',' + lambiLow + ')" style="flex:1;padding:10px;border-radius:8px;font-weight:800;font-size:13px;background:#450a0a;border:2px solid #ef4444;color:#fca5a5;cursor:pointer;touch-action:manipulation">NO ' + lambiLow + ' \u00B7 Lagai ' + lambiNo + '</button>';
     html += '<button onclick="placeBet(\'yes\',\'lagai\',' + lambiYes + ',\'lambi\',' + lambiHigh + ')" style="flex:1;padding:10px;border-radius:8px;font-weight:800;font-size:13px;background:#14532d;border:2px solid #22c55e;color:#22c55e;cursor:pointer;touch-action:manipulation">YES ' + lambiHigh + ' \u00B7 Lagai ' + lambiYes + '</button>';
-    html += '</div></div>';
+    html += '</div>' + _winLine(lambiNo, lambiYes) + '</div>';
+    }
   } else if (tab === 'lambi') {
     // Match winner, quoted the way the bhav market does it: ONE rate pair, on the favourite.
     //   Lagai r  = favourite wins : risk 100 to win r
@@ -12165,14 +12188,20 @@ async function showVisitorsPanel() {
   const res = await apiCall('list_users', {}).catch(()=>null);
   const users = (res && res.users) || [];
   const total = users.length;
+  const vr = await apiCall('get_visitors', {}).catch(() => null), pp = (vr && vr.people) || null;
+  const kinds = pp ? Object.entries(pp.month.kinds || {}).map(([k, n]) => _escHtml(k) + ' ' + n).join(' \u00B7 ') : '';
+  const peopleBox = pp ? `<div id="bc-people" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px">${[['Today', pp.today], ['7 days', pp.week], ['30 days', pp.month.people]].map(([l, n]) =>
+    `<div style="background:rgba(255,255,255,0.06);border-radius:12px;padding:10px;text-align:center"><div style="color:#fff;font-weight:900;font-size:22px">${n}</div><div style="color:rgba(255,255,255,0.5);font-size:11px">${l}</div></div>`).join('')}</div>
+    <div style="color:rgba(255,255,255,0.45);font-size:11px;margin-bottom:14px">People = different phones${kinds ? ' (30 days: ' + kinds + ')' : ''}. Counting since ${_escHtml(pp.counting_since)}.</div>` : '';
   const srcCounts = {};
   users.forEach(u => { const s = u.source||'direct'; srcCounts[s] = (srcCounts[s]||0)+1; });
-  const srcBar = Object.entries(srcCounts).sort((a,b)=>b[1]-a[1]).map(([s,n])=>`<span style="background:rgba(255,255,255,0.08);border-radius:20px;padding:2px 9px;font-size:11px;color:rgba(255,255,255,0.7)">${s} <b>${n}</b></span>`).join('');
+  const srcBar = Object.entries(srcCounts).sort((a,b)=>b[1]-a[1]).map(([s,n])=>`<span style="background:rgba(255,255,255,0.08);border-radius:20px;padding:2px 9px;font-size:11px;color:rgba(255,255,255,0.7)">${_escHtml(s)} <b>${n}</b></span>`).join('');
   const rows = users.slice().reverse().map(u => {
     const phone = u.phone ? u.phone.slice(0,-4).replace(/./g,'*') + u.phone.slice(-4) : '—';
     const d = (u.registeredAt||'').split('T')[0];
     const dev = (u.device||'').includes('iPhone')||((u.device||'').includes('iPad')) ? '🍎' : (u.device||'').includes('Android') ? '🤖' : '💻';
-    return `<tr style="border-bottom:1px solid rgba(255,255,255,0.06)"><td style="padding:7px 6px;font-weight:700;color:#fff">${u.name||'?'}</td><td style="padding:7px 6px;color:rgba(255,255,255,0.5);font-size:11px;font-family:monospace">${phone}</td><td style="padding:7px 6px;font-size:13px;text-align:center">${dev}</td><td style="padding:7px 6px;font-size:10px;color:#a78bfa">${u.source||'direct'}</td><td style="padding:7px 6px;font-size:10px;color:rgba(255,255,255,0.4)">${d}</td></tr>`;
+    const E = _escHtml;
+    return `<tr style="border-bottom:1px solid rgba(255,255,255,0.06)"><td style="padding:7px 6px;font-weight:700;color:#fff">${E(u.name||'?')}</td><td style="padding:7px 6px;color:rgba(255,255,255,0.5);font-size:11px;font-family:monospace">${E(phone)}</td><td style="padding:7px 6px;font-size:13px;text-align:center">${dev}</td><td style="padding:7px 6px;font-size:10px;color:#a78bfa">${E(u.source||'direct')}</td><td style="padding:7px 6px;font-size:10px;color:rgba(255,255,255,0.4)">${E(d)}</td></tr>`;
   }).join('');
   const el = document.createElement('div');
   el.id = 'modal-visitors';
@@ -12186,6 +12215,7 @@ async function showVisitorsPanel() {
         </div>
         <button onclick="document.getElementById('modal-visitors').remove()" style="background:rgba(255,255,255,0.1);border:none;color:#fff;border-radius:50%;width:32px;height:32px;font-size:18px;cursor:pointer;touch-action:manipulation">×</button>
       </div>
+      ${peopleBox}
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">${srcBar||'<span style="color:rgba(255,255,255,0.3);font-size:12px">No source data yet</span>'}</div>
       <div style="overflow-x:auto">
         <table style="width:100%;border-collapse:collapse;font-size:12px">
