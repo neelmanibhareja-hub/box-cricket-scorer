@@ -364,7 +364,7 @@ const _offlineQueue = {
   }
 };
 
-const _writeActions = ['place_bet', 'set_bets_paused', 'record_ball', 'create_match', 'set_toss', 'start_innings', 'set_bowler', 'swap_strike', 'undo_ball', 'add_player', 'rename_player', 'set_avatar', 'set_player_card', 'delete_match', 'end_innings', 'undo_end_innings', 'retire_batsman', 'add_quick_batsman', 'set_striker'];
+const _writeActions = ['replace_player', 'place_bet', 'set_bets_paused', 'record_ball', 'create_match', 'set_toss', 'start_innings', 'set_bowler', 'swap_strike', 'undo_ball', 'add_player', 'rename_player', 'set_avatar', 'set_player_card', 'delete_match', 'end_innings', 'undo_end_innings', 'retire_batsman', 'add_quick_batsman', 'set_striker'];
 
 let _loaderCount = 0;
 const _silentActions = new Set(['my_bets','bet_board','get_state','list_matches','get_scorecard','get_timeline','get_ball_stats','get_match','get_player_profile','list_all_players','verify_access','save_push_subscription','register_user','list_users','get_highlights','save_highlight','get_all_highlights','set_striker','swap_strike','start_live','live_segment','get_live','stop_live','get_bhav','get_grounds','get_analytics','get_ai_odds','set_ai_odds','log_visitor','get_visitors']);
@@ -3950,7 +3950,7 @@ function _drawScoringInner() {
       <div class="flex justify-between items-center">
         <div class="flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-cricket-500"></span>
-          <span class="font-bold cursor-pointer" onclick="promptRenamePlayer('${os.name.replace(/'/g,"\\'")}')">${os.name} <span style="font-size:0.6rem;opacity:0.5">&#9998;</span></span>${state.commonPlayerInfo&&state.commonPlayerInfo.name.toLowerCase()===os.name.toLowerCase()?`<span class="text-xs px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 font-bold ml-1">${state.commonPlayerInfo.remaining}b left</span>`:''}
+          <span class="font-bold cursor-pointer" onclick="openPlayerFix('batsman','${encodeURIComponent(os.name)}')">${os.name} <span style="font-size:0.6rem;opacity:0.5">&#9998;</span></span>${state.commonPlayerInfo&&state.commonPlayerInfo.name.toLowerCase()===os.name.toLowerCase()?`<span class="text-xs px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 font-bold ml-1">${state.commonPlayerInfo.remaining}b left</span>`:''}
         </div>
         <div class="font-mono text-xs">
           <b>${os.runs}</b> <span style="color:var(--text2)">(${os.balls})</span>
@@ -3959,14 +3959,14 @@ function _drawScoringInner() {
         </div>
       </div>
       <div class="flex justify-between items-center mt-1">
-        <span style="color:var(--text2)" class="cursor-pointer" onclick="promptRenamePlayer('${ns.name.replace(/'/g,"\\'")}')">${ns.name} <span style="font-size:0.6rem;opacity:0.5">&#9998;</span></span>
+        <span style="color:var(--text2)" class="cursor-pointer" onclick="openPlayerFix('batsman','${encodeURIComponent(ns.name)}')">${ns.name} <span style="font-size:0.6rem;opacity:0.5">&#9998;</span></span>
         <div class="font-mono text-xs" style="color:var(--text2)">
           <b style="color:var(--text)">${ns.runs}</b> (${ns.balls})
           <span class="ml-1">SR ${calcSR(ns.runs,ns.balls)}</span>
         </div>
       </div>
       <div class="border-t mt-1.5 pt-1.5 flex justify-between items-center text-sm" style="border-color:var(--border)">
-        <span class="font-medium cursor-pointer" onclick="promptRenamePlayer('${bw.name.replace(/'/g,"\\'")}')">\u{26BE} ${bw.name} <span style="font-size:0.6rem;opacity:0.5">&#9998;</span></span>
+        <span class="font-medium cursor-pointer" onclick="openPlayerFix('bowler','${encodeURIComponent(bw.name)}')">\u{26BE} ${bw.name} <span style="font-size:0.6rem;opacity:0.5">&#9998;</span></span>
         <span class="font-mono text-sm"><b>${formatOvers(bw.balls)}</b>-${bw.maidens||0}-<b>${bw.runs}</b>-<b>${bw.wickets}</b> <span style="color:var(--text2)">Eco ${calcEcon(bw.runs,bw.balls)}</span></span>
       </div>
     </div>
@@ -5211,6 +5211,70 @@ function renderBowlCard() {
 
 // Only the match's scorer (or admin) may change it: the server enforces this, the page just stops offering it.
 function _canEditMatch(matchId) { return !!_scorerKey(matchId) || _isAdmin(); }
+// ---- Tap a batsman or bowler while scoring: fix a typo, or say it was really someone else ----
+let _pf = null;
+function openPlayerFix(role, enc) {
+  if (!_canEditMatch(state.matchId)) return;
+  const from = decodeURIComponent(enc); if (!from || from === '-') return;
+  let cands;
+  if (role === 'bowler') cands = (state.availableBowlers || []).map(b => b.name);
+  else cands = (state.availableBatsmen || []).filter(b => !b.retired && (!b.alreadyBatted || (!b.balls && !b.howOut))).map(b => b.name);
+  cands = [...new Set(cands)].filter(n => n && n !== from && n !== (state.onStrike || {}).name && n !== (state.nonStriker || {}).name);
+  const live = role === 'bowler' && (state.bowler || {}).name === from;
+  const nNow = live ? (state.thisOver || []).length : 0;
+  _pf = { role, from, live };
+  const what = role === 'bowler'
+    ? (live ? `this over${nNow ? ` (${nNow} ball${nNow > 1 ? 's' : ''})` : ''} from ${from}` : `${from}\u2019s last over`)
+    : `${from}\u2019s runs and balls this innings`;
+  const E = _escHtml;
+  document.getElementById('pf-sheet')?.remove();
+  const el = document.createElement('div'); el.id = 'pf-sheet'; el.className = 'modal-overlay'; el.style.display = 'flex';
+  el.onclick = e => { if (e.target === el) el.remove(); };
+  el.innerHTML = `<div class="modal-content" style="max-height:88vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="font-size:19px;font-weight:800;margin:0">${role === 'bowler' ? '\u26BE' : '\u{1F3CF}'} ${E(from)}</h3>
+      <button onclick="document.getElementById('pf-sheet').remove()" aria-label="Close" style="min-width:44px;min-height:44px;border:0;background:none;font-size:22px;color:var(--text)">\u2715</button></div>
+    <div style="font-weight:800;margin:10px 0 2px">Wrong player? Pick who it really was</div>
+    <div style="font-size:13px;color:var(--text2);margin-bottom:8px">Moves ${E(what)} to them. The score does not change.</div>
+    <div id="pf-list">${cands.map(n => `<button data-n="${E(n)}" onclick="_pfMove(this.dataset.n)" class="w-full p-3 rounded-lg text-left font-medium active:scale-95 mb-1" style="background:var(--bg);touch-action:manipulation">${E(n)}</button>`).join('') || `<div style="font-size:13px;color:var(--text2);padding:4px 0">No one else in the team yet. Add them below.</div>`}</div>
+    <div class="flex gap-2 mt-2"><input id="pf-new" type="text" maxlength="30" placeholder="Add a new player" autocomplete="off" class="flex-1 p-3 rounded-lg text-base">
+      <button onclick="_pfMove(sanitizeName(document.getElementById('pf-new').value))" class="px-4 rounded-lg bg-cricket-600 text-white font-bold text-sm active:scale-95" style="touch-action:manipulation">Add</button></div>
+    <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:12px">
+      <div style="font-weight:800;margin-bottom:2px">Just a spelling mistake?</div>
+      <div style="font-size:13px;color:var(--text2);margin-bottom:8px">Changes the name everywhere in this match.</div>
+      <div class="flex gap-2"><input id="pf-spell" type="text" maxlength="30" value="${E(from)}" autocomplete="off" class="flex-1 p-3 rounded-lg text-base">
+        <button onclick="_pfSpell()" class="px-4 rounded-lg font-bold text-sm active:scale-95" style="background:var(--bg);border:1px solid var(--border);touch-action:manipulation">Fix</button></div>
+    </div>
+    <div id="pf-err" style="color:#ef4444;font-weight:700;font-size:13px;margin-top:10px"></div>
+  </div>`;
+  document.body.appendChild(el);
+}
+function _pfErr(t) { const e = document.getElementById('pf-err'); if (e) e.textContent = t; }
+async function _pfMove(to) {
+  const c = _pf; if (!c) return;
+  to = String(to || '').trim();
+  if (!to) { _pfErr('Type the right player\u2019s name'); return; }
+  if (to.toLowerCase() === c.from.toLowerCase()) { _pfErr('That is the same player'); return; }
+  const what = c.role === 'bowler' ? (c.live ? `this over from ${c.from}` : `${c.from}\u2019s last over`) : `${c.from}\u2019s innings`;
+  if (!confirm(`Move ${what} to ${to}?`)) return;
+  let r = null; try { r = await apiCall('replace_player', { match_id: state.matchId, innings: state.innings, role: c.role, from: c.from, to }); } catch (e) {}
+  if (!r || r.error) { _pfErr((r && r.error) || 'Could not save \u2014 check your connection'); return; }
+  document.getElementById('pf-sheet')?.remove(); _pf = null;
+  if (r.status !== 'queued_offline') syncFromServer(r);
+  drawScoring();
+  showToast(r.replaced ? `Moved to ${r.replaced.to}` : 'Saved \u2014 it will sync when online');
+}
+async function _pfSpell() {
+  const c = _pf; if (!c) return;
+  const nn = sanitizeName(document.getElementById('pf-spell').value);
+  if (!nn) { _pfErr('Type the name'); return; }
+  if (nn === c.from) { document.getElementById('pf-sheet')?.remove(); return; }
+  let r = null; try { r = await apiCall('rename_player', { match_id: state.matchId, old_name: c.from, new_name: nn }); } catch (e) {}
+  if (!r || r.error) { _pfErr((r && r.error) || 'Could not save \u2014 check your connection'); return; }
+  document.getElementById('pf-sheet')?.remove(); _pf = null;
+  if (r.status !== 'queued_offline') syncFromServer(r);
+  drawScoring(); showToast('Name fixed');
+}
+
 async function promptRenamePlayer(oldName) {
   if(!_canEditMatch(state.matchId)) return;
   const newName = prompt('Rename player "' + oldName + '" to:', oldName);
@@ -6186,8 +6250,8 @@ function _startRecordingNow() {
   // the real picture size beats the reported one (phones report it sideways at first)
   const srcW = vid.videoWidth > 0 ? vid.videoWidth : (settings.width || 1080);
   const srcH = vid.videoHeight > 0 ? vid.videoHeight : (settings.height || 1920);
-  const MAX_REC_W = 720, MAX_REC_H = 1280;
-  const scale = Math.min(1, MAX_REC_W / srcW, MAX_REC_H / srcH);
+  // full HD either way up (phone upright or sideways): sharp enough for third-umpire calls (was 720p)
+  const scale = Math.min(1, 1920 / Math.max(srcW, srcH), 1080 / Math.min(srcW, srcH));
   canvas.width = Math.round(srcW * scale);
   canvas.height = Math.round(srcH * scale);
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -6233,7 +6297,7 @@ function _startRecordingNow() {
   _recordedChunks = [];
   const mimeType = _getSupportedMimeType();
   try {
-    const opts = mimeType ? { mimeType, videoBitsPerSecond: 800000 } : { videoBitsPerSecond: 800000 };
+    const opts = mimeType ? { mimeType, videoBitsPerSecond: 4000000 } : { videoBitsPerSecond: 4000000 };   // ~5 MB per 11 s highlight
     _mediaRecorder = new MediaRecorder(canvasStream, opts);
   } catch(e) {
     try { _mediaRecorder = new MediaRecorder(canvasStream); } catch(e2) { showToast('Recording not supported on this device'); return; }
