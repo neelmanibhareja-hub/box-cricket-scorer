@@ -5879,6 +5879,11 @@ async function startCamera() {
     const vid = document.getElementById('camera-preview');
     if(vid) vid.srcObject = _cameraStream;
     updateScoreStrip();
+    // The first clip used to take the size the phone reported at this instant, which is often the
+    // sideways one, before a single frame had arrived. Wait (max 4 s) until the camera sends real frames.
+    const src = _recSource(); const t0 = Date.now();
+    while(_cameraStream && !(src.videoWidth > 0 && src.readyState >= 2) && Date.now() - t0 < 4000) await new Promise(r => setTimeout(r, 100));
+    _camWatch();
     startRecording();
   } catch(e) {
     alert('Camera access denied. Check permissions.');
@@ -5996,21 +6001,50 @@ function _recWatchdog(v) {
   _recLastT = t;
 }
 
+// A call, Control Center or switching apps can cut the camera off for good: the picture freezes and every
+// clip after that is empty. Check every 1.5 s and reopen the camera when that happens.
+let _camWatchT = null, _camRestarting = false;
+function _camWatch() {
+  if(_camWatchT) return;
+  _camWatchT = setInterval(() => {
+    if(!state.recordingEnabled || !_cameraStream) { clearInterval(_camWatchT); _camWatchT = null; return; }
+    if(document.hidden || _camRestarting) return;
+    const t = _cameraStream.getVideoTracks()[0];
+    if(!t || t.readyState === 'ended') _restartCamera();
+    else if(!_mediaRecorder && !window._startRecordingInFlight) startRecording();     // a recorder that died: start a new one
+  }, 1500);
+}
+async function _restartCamera() {
+  if(_camRestarting) return; _camRestarting = true;
+  try {
+    if(window._cancelCanvasDraw) { window._cancelCanvasDraw(); window._cancelCanvasDraw = null; }
+    const r = _mediaRecorder; _mediaRecorder = null; _recordedChunks = [];
+    if(r) { r.onstop = null; try { if(r.state !== 'inactive') r.stop(); } catch(e) {} }
+    if(_cameraStream) _cameraStream.getTracks().forEach(t => { try { t.stop(); } catch(e) {} });
+    _cameraStream = null; window._startRecordingInFlight = false;
+    if(state.recordingEnabled) await startCamera();
+  } finally { _camRestarting = false; }
+}
+
 function startRecording() {
   if(!_cameraStream || _mediaRecorder || window._startRecordingInFlight) return;
   window._startRecordingInFlight = true;
+  try { _startRecordingNow(); } finally { window._startRecordingInFlight = false; }   // a failed start must never block the next one
+}
+function _startRecordingNow() {
   if(typeof MediaRecorder === 'undefined') { showToast('Recording not supported on this browser'); return; }
   if(window._cancelCanvasDraw) { window._cancelCanvasDraw(); window._cancelCanvasDraw = null; }
   _canvasInterval = null;
   const canvas = document.getElementById('camera-canvas');
-  if(!canvas) { window._startRecordingInFlight = false; return; }
+  if(!canvas) return;
   const vid = _recSource();
   window._recStartedAt = Date.now();
 
   const vTrack = _cameraStream.getVideoTracks()[0];
   const settings = vTrack ? vTrack.getSettings() : {};
-  const srcW = settings.width || 1080;
-  const srcH = settings.height || 1920;
+  // the real picture size beats the reported one (phones report it sideways at first)
+  const srcW = vid.videoWidth > 0 ? vid.videoWidth : (settings.width || 1080);
+  const srcH = vid.videoHeight > 0 ? vid.videoHeight : (settings.height || 1920);
   const MAX_REC_W = 720, MAX_REC_H = 1280;
   const scale = Math.min(1, MAX_REC_W / srcW, MAX_REC_H / srcH);
   canvas.width = Math.round(srcW * scale);
@@ -6027,7 +6061,7 @@ function startRecording() {
   let _scoreInterval = setInterval(() => {
     _recWatchdog(vid);
     if(document.hidden && vid.readyState >= 2) {
-      ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+      _drawFit(ctx, vid, canvas.width, canvas.height);
       drawScoreBarOnCanvas(ctx, canvas.width, canvas.height);
     }
   }, 1000);
@@ -6038,7 +6072,7 @@ function startRecording() {
     if(ts - _lastDraw < frameInterval) return;
     _lastDraw = ts;
     if(vid.readyState >= 2) {
-      ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+      _drawFit(ctx, vid, canvas.width, canvas.height);
       drawScoreBarOnCanvas(ctx, canvas.width, canvas.height);
       _aiCheckMotion(canvas, ts);
     }
@@ -6063,13 +6097,22 @@ function startRecording() {
   } catch(e) {
     try { _mediaRecorder = new MediaRecorder(canvasStream); } catch(e2) { showToast('Recording not supported on this device'); return; }
   }
-  _mediaRecorder.ondataavailable = e => { if(e.data.size > 0) _recordedChunks.push(e.data); };
+  const me = _mediaRecorder, chunks = [];       // each recorder keeps its own pieces, so a late piece never lands in the next clip
+  _recordedChunks = chunks; me._chunks = chunks;
+  me.ondataavailable = e => { if(e.data.size > 0) chunks.push(e.data); };
+  me.onerror = () => { if(_mediaRecorder === me) { _mediaRecorder = null; if(window._cancelCanvasDraw) { window._cancelCanvasDraw(); window._cancelCanvasDraw = null; } setTimeout(() => { if(state.recordingEnabled && _cameraStream) startRecording(); }, 300); } };
   _mediaRecorder.start(1000);
-  window._startRecordingInFlight = false;
+}
+// Fit the camera picture into the clip without stretching (black bars if the shapes ever differ).
+function _drawFit(ctx, v, W, H) {
+  const vw = v.videoWidth || W, vh = v.videoHeight || H;
+  if(Math.abs(vw / vh - W / H) < 0.02) { ctx.drawImage(v, 0, 0, W, H); return; }
+  const k = Math.min(W / vw, H / vh), w = vw * k, h = vh * k;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
 }
 
 function saveClip(isHighlight, highlightMeta) {
-  if(!_mediaRecorder) return;
+  if(!_mediaRecorder) { if(state.recordingEnabled && _cameraStream) startRecording(); return; }   // recording had died: start again
   if(window._cancelCanvasDraw) window._cancelCanvasDraw();
 
   const recorder = _mediaRecorder;
@@ -6077,12 +6120,14 @@ function saveClip(isHighlight, highlightMeta) {
   const _isHL = !!isHighlight;
   const _hlMeta = highlightMeta || {};
 
+  let _done = false;
   recorder.onstop = () => {
+    if(_done) return; _done = true;
     // iOS fires ondataavailable here (not on timeslice), so _recordedChunks has data now
     try {
       const mimeType = recorder.mimeType || 'video/mp4';
-      const blob = new Blob(_recordedChunks, { type: mimeType });
-      _recordedChunks = [];
+      const blob = new Blob(recorder._chunks || _recordedChunks, { type: mimeType });
+      if(!recorder._chunks) _recordedChunks = [];
       if(blob.size > 0) {
         _clipCount++;
         const url = URL.createObjectURL(blob);
@@ -6102,7 +6147,11 @@ function saveClip(isHighlight, highlightMeta) {
     }
     if(state.recordingEnabled && _cameraStream) startRecording();
   };
-  if(recorder.state === 'recording') recorder.stop();
+  if(recorder.state === 'recording') {
+    try { recorder.stop(); } catch(e) {}
+    // some phones never report the stop: after 2.5 s keep what we have and record the next ball anyway
+    setTimeout(() => { if(!_done) recorder.onstop(); }, 2500);
+  }
   else { _recordedChunks = []; if(state.recordingEnabled && _cameraStream) startRecording(); }
 }
 
@@ -6242,14 +6291,12 @@ function playClip(index) {
   if(seek) seek.value = 0;
   if(cur) cur.textContent = '0:00';
   if(tot) tot.textContent = '0:00';
-  _playbackLinesOn = true;
+  // lines start OFF on every clip; the Lines button turns them on
+  _playbackLinesOn = false;
   const plEl = document.getElementById('playback-lines');
   const plBtn = document.getElementById('pb-lines-btn');
-  if(plEl) {
-    plEl.style.display = 'block';
-    _applyPlaybackLines();
-  }
-  if(plBtn) plBtn.style.background = 'rgba(250,204,21,0.7)';
+  if(plEl) plEl.style.display = 'none';
+  if(plBtn) plBtn.style.background = 'rgba(255,255,255,0.15)';
   vid.play();
 }
 
@@ -6415,8 +6462,8 @@ function triggerThirdUmpire() {
   recorder.onstop = () => {
     try {
       const mimeType = recorder.mimeType || 'video/mp4';
-      const blob = new Blob(_recordedChunks, { type: mimeType });
-      _recordedChunks = [];
+      const blob = new Blob(recorder._chunks || _recordedChunks, { type: mimeType });
+      if(!recorder._chunks) _recordedChunks = [];
       _clipCount++;
       const url = URL.createObjectURL(blob);
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
@@ -10781,8 +10828,8 @@ function renderMarket() {
   let html = '<div id="bc-mkt-top" style="position:sticky;top:0;z-index:6;box-shadow:0 6px 12px rgba(0,0,0,.35)">';
   html += '<div style="background:#0f1729;padding:10px 12px;border-radius:12px 12px 0 0;display:flex;justify-content:space-between;align-items:center">';
   if (user) {
-    html += '<div><span style="color:#94a3b8;font-size:11px">\u{1F464} </span><span style="color:#fff;font-weight:800;font-size:13px">' + _escHtml(user) + '</span></div>';
-    html += '<div style="display:flex;align-items:center;gap:8px"><span style="color:#f59e0b;font-weight:900;font-size:14px">\u{1F4B0} ' + balance + '</span>';
+    html += '<div style="min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="color:#94a3b8;font-size:11px">\u{1F464} </span><span style="color:#fff;font-weight:800;font-size:13px">' + _escHtml(user) + '</span></div>';
+    html += '<div style="display:flex;align-items:center;gap:8px;flex:none;margin-left:8px"><span style="color:#f59e0b;font-weight:900;font-size:14px;white-space:nowrap">\u{1F4B0} ' + balance + '</span>';
     html += '<button onclick="showMarketLogin()" style="padding:3px 8px;border-radius:6px;background:#1e293b;border:1px solid #334155;color:#94a3b8;font-size:10px;font-weight:600;cursor:pointer">Switch</button></div>';
   } else {
     html += '<button onclick="showMarketLogin()" style="padding:8px 16px;border-radius:8px;background:#16a34a;border:none;color:#fff;font-weight:700;font-size:12px;cursor:pointer;width:100%">Login to Start Betting</button>';
@@ -10790,9 +10837,9 @@ function renderMarket() {
   html += '</div>';
 
   html += '<div style="background:#0a1222;padding:8px 12px;border-bottom:2px solid #16a34a">';
-  html += '<div style="display:flex;justify-content:space-between;align-items:center">';
-  html += '<span style="color:#fff;font-weight:900;font-size:16px">' + _escHtml(state.battingTeam||'') + ' ' + s.runs + '/' + s.wickets + '</span>';
-  html += '<span style="color:#94a3b8;font-size:11px">(' + formatOvers(s.balls) + '/' + totalOv + ' ov)</span></div>';
+  html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">';
+  html += '<span style="color:#fff;font-weight:900;font-size:16px;display:flex;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + _escHtml(state.battingTeam||'') + '</span><span style="flex:none;margin-left:6px">' + s.runs + '/' + s.wickets + '</span></span>';
+  html += '<span style="color:#94a3b8;font-size:11px;white-space:nowrap;flex:none">(' + formatOvers(s.balls) + '/' + totalOv + ' ov)</span></div>';
   html += '<div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:2px">';
   html += '<span>\u{1F3CF} ' + _escHtml(os.name) + '* ' + os.runs + '(' + os.balls + ')</span>';
   html += '<span>\u26BE ' + _escHtml(bw.name) + ' ' + formatOvers(bw.balls) + '-' + bw.runs + '-' + bw.wickets + '</span></div>';
