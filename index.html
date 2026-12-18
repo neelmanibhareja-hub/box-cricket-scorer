@@ -1194,11 +1194,46 @@ async function _loadMatches() {
 const _byNewest = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
 
 // My profile: the name this phone signed up with (no sign-up yet → the sign-up slides)
-function _isMe(n) { const u = _getUserProfile(); return !!(u && u.name && String(u.name).toLowerCase().trim() === String(n || '').toLowerCase().trim()); }
+// The name this phone's owner plays under. Sign-up says "Neelmani" but the scorer typed "neel":
+// the owner links the two once (stored on this phone only; it gives no right to edit that card).
+function _myName() { const u = _getUserProfile(); if (!u || !u.name) return ''; let l = ''; try { l = localStorage.getItem('bc_my_player') || ''; } catch(e) {} return l || u.name; }
+function _isMe(n) { const m = _myName(), x = String(n || '').toLowerCase().trim(); if (!m || !x) return false;
+  const u = _getUserProfile(); return x === m.toLowerCase().trim() || x === String(u.name).toLowerCase().trim(); }
+function _linkMe(name) { try { if (name) localStorage.setItem('bc_my_player', name); else localStorage.removeItem('bc_my_player'); } catch(e) {} }
 function openMyProfile() {
   const u = _getUserProfile();
   document.getElementById('cb-more-sheet') && (document.getElementById('cb-more-sheet').style.display = 'none');
-  if (u && u.name) navigate('profile/' + encodeURIComponent(u.name)); else showOnboarding();
+  if (u && u.name) navigate('profile/' + encodeURIComponent(_myName())); else showOnboarding();
+}
+// names in the scorebook that could be this person: "neel" for Neelmani, "NB" for Neelmani Bhareja, "Neelmani B"
+function _meGuesses(players, signName) {
+  const full = String(signName || '').toLowerCase().trim(), words = full.split(/\s+/).filter(Boolean), first = words[0] || '';
+  const inits = words.map(w => w[0]).join('');
+  return (players || []).map(p => { const c = p.name.toLowerCase().trim(), cw = c.split(/\s+/)[0]; let sc = 0;
+    if (!c || c === full) return null;
+    if (c.replace(/\s+/g, '') === full.replace(/\s+/g, '')) sc = 100;
+    else if (cw === first && first.length >= 3) sc = 90;
+    else if (first.length >= 3 && cw.length >= 3 && (first.startsWith(cw) || cw.startsWith(first))) sc = 80;
+    else if (words.length > 1 && c.replace(/[^a-z]/g, '') === inits) sc = 60;
+    else if (cw.length >= 4 && full.includes(cw)) sc = 50;
+    return sc ? { name: p.name, matches: p.matches || 0, sc } : null; }).filter(Boolean).sort((a, b) => b.sc - a.sc || b.matches - a.matches).slice(0, 5);
+}
+async function _meFinder(elId) {
+  const el = document.getElementById(elId); if (!el) return;
+  const u = _getUserProfile(); const ps = _homePlayers || await _loadPlayers();
+  const g = _meGuesses(ps, u && u.name), E = _escHtml;
+  const btn = p => `<button onclick="_meLinkTo(${E(JSON.stringify(p.name))})" style="display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;margin-top:8px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-weight:700;font-size:15px;cursor:pointer;touch-action:manipulation"><span>${E(p.name)}</span><span style="font-size:13px;color:var(--text2);font-weight:600">${p.matches} match${p.matches === 1 ? '' : 'es'} \u203A</span></button>`;
+  el.innerHTML = `<div style="text-align:left;margin-top:14px"><div style="font-weight:800;color:var(--text);font-size:15px">Played under another name?</div>
+    <div style="font-size:13px;margin-top:2px">Scorers often type a short name. Tap yours to see your matches.</div>
+    <div id="me-guess">${g.map(btn).join('')}</div>
+    <input id="me-find" type="search" placeholder="Search your name in the scorebook" autocomplete="off" style="width:100%;margin-top:10px;padding:11px 12px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:16px">
+    <div id="me-found"></div></div>`;
+  document.getElementById('me-find').oninput = e => { const q = e.target.value.toLowerCase().trim(); const out = document.getElementById('me-found'); if (!out) return;
+    out.innerHTML = q.length < 2 ? '' : ps.filter(p => p.name.toLowerCase().includes(q)).sort((a, b) => (b.matches || 0) - (a.matches || 0)).slice(0, 6).map(p => btn({ name: p.name, matches: p.matches })).join('') || '<div style="font-size:13px;margin-top:8px">No one by that name yet.</div>'; };
+}
+function _meLinkTo(name) {
+  if (!confirm('Is "' + name + '" you? Your profile will show their matches. (This only changes your phone.)')) return;
+  _linkMe(name); showToast('Linked — this is your profile now'); navigate('profile/' + encodeURIComponent(name));
 }
 function _homeHeader(title, back) {
   const p = _getUserProfile();
@@ -1371,7 +1406,7 @@ async function _homeFeedFill(ms, recent) {
   }).catch(() => {});
   // you + leaders (all-time player numbers)
   const ps = _homePlayers || await _loadPlayers();
-  const me = _getUserProfile(); const mine = me && me.name && ps.find(p => p.name.toLowerCase() === String(me.name).toLowerCase());
+  const me = _getUserProfile(); const mine = me && me.name && ps.find(p => p.name.toLowerCase() === _myName().toLowerCase());
   if (mine) set('hf-me', `<div class="h-sec"><h2>Your cricket</h2><button onclick="navigate('profile/${encodeURIComponent(mine.name).replace(/'/g, '%27')}')">Profile →</button></div>
     <button class="h-row" onclick="navigate('profile/${encodeURIComponent(mine.name).replace(/'/g, '%27')}')">${_pava(mine.name, mine.avatar)}<span style="min-width:0;flex:1"><span class="nm" style="display:block">${E(mine.name)}</span>
     <span class="sub" style="display:block">${mine.matches} matches · best ${mine.best_score} · SR ${mine.balls_faced ? Math.round(mine.runs * 100 / mine.balls_faced) : 0} · ${mine.wickets_taken} wkts</span></span><span class="rt">${mine.runs}<small>runs</small></span></button>`);
@@ -2171,7 +2206,8 @@ function _pfShow(tab, first) {
 }
 
 function _pfEmpty(p) {
-  return `<div id="bc-prof-empty" class="pf-card" style="text-align:center;color:var(--text2);font-size:14px;line-height:1.5;padding:20px 14px"><div style="font-size:30px">\u{1F3CF}</div><b style="color:var(--text)">No matches yet</b><br>Your runs, wickets and form show up here after your first match.</div>
+  if (_isMe(p.name)) setTimeout(() => _meFinder('bc-me-finder'), 0);
+  return `<div id="bc-prof-empty" class="pf-card" style="text-align:center;color:var(--text2);font-size:14px;line-height:1.5;padding:20px 14px"><div style="font-size:30px">\u{1F3CF}</div><b style="color:var(--text)">No matches yet</b><br>Your runs, wickets and form show up here after your first match.<div id="bc-me-finder"></div></div>
     <button class="pf-btn pri" onclick="openCardEditor('${_pfEnc(p.name)}')">✏️ Edit my player card</button>`;
 }
 
@@ -2241,6 +2277,8 @@ function _pfDetails(p) {
       ${row('Shirt number', d.jersey != null ? '#' + d.jersey : '')}
       ${row('First match', p.matches.length ? _pfDate(p.matches[p.matches.length - 1].date) : '')}
     </div>
+    ${(() => { let l = ''; try { l = localStorage.getItem('bc_my_player') || ''; } catch(e) {} const u = _getUserProfile();
+      return l && u && l.toLowerCase() === p.name.toLowerCase() && l.toLowerCase() !== String(u.name).toLowerCase() ? `<div id="bc-me-linked" class="pf-card" style="font-size:14px;color:var(--text2)">Linked to your sign-up name <b style="color:var(--text)">${E(u.name)}</b> on this phone. <a href="#" onclick="event.preventDefault();_linkMe('');navigate('profile/'+encodeURIComponent(_myName()))" style="color:var(--brand-text);font-weight:700">Not me</a></div>` : ''; })()}
     <div id="bc-prof-bets" style="text-align:center"></div>
     <button class="pf-btn${locked ? '' : ' pri'}" onclick="openCardEditor('${_pfEnc(p.name)}')">${locked ? '\u{1F512} Card set by the player' : '✏️ Edit my player card'}</button>
     <button class="pf-btn" onclick="shareProfileCard()">\u{1F4E4} Share ${_isMe(p.name) ? 'my' : 'this'} player card</button>`;
