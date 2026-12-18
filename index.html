@@ -367,7 +367,7 @@ const _offlineQueue = {
 const _writeActions = ['replace_player', 'place_bet', 'set_bets_paused', 'record_ball', 'create_match', 'set_toss', 'start_innings', 'set_bowler', 'swap_strike', 'undo_ball', 'add_player', 'rename_player', 'set_avatar', 'set_player_card', 'delete_match', 'end_innings', 'undo_end_innings', 'retire_batsman', 'add_quick_batsman', 'set_striker'];
 
 let _loaderCount = 0;
-const _silentActions = new Set(['my_bets','bet_board','get_state','list_matches','get_scorecard','get_timeline','get_ball_stats','get_match','get_player_profile','list_all_players','verify_access','save_push_subscription','register_user','list_users','get_highlights','save_highlight','get_all_highlights','set_striker','swap_strike','start_live','live_segment','get_live','stop_live','get_bhav','get_grounds','get_analytics','get_ai_odds','set_ai_odds','log_visitor','get_visitors']);
+const _silentActions = new Set(['my_bets','bet_board','get_state','list_matches','get_scorecard','get_timeline','get_ball_stats','get_match','get_player_profile','list_all_players','verify_access','save_push_subscription','register_user','list_users','get_highlights','save_highlight','get_all_highlights','set_striker','swap_strike','start_live','live_segment','get_live','stop_live','get_bhav','get_grounds','recent_teams','get_analytics','get_ai_odds','set_ai_odds','log_visitor','get_visitors']);
 function showLoader() {
   _loaderCount++;
   const el = document.getElementById('global-loader');
@@ -665,7 +665,7 @@ function navigate(h) {
 // The phone's back gesture walks the browser history. After a new match that history is
 // home -> setup/teams -> toss -> openers -> scoring, so "back" from scoring used to open the
 // team/players page again. Going back out of a match never returns to its setup pages: it goes home.
-const _SETUP_PAGES = ['setup','quick-setup','score-only','team-draft','toss-only','toss','openers'];
+const _SETUP_PAGES = ['start','setup','quick-setup','score-only','team-draft','toss-only','toss','openers'];
 let _lastPage = '';
 function getRoute() {
   const h = window.location.hash.slice(1)||'home';
@@ -713,7 +713,7 @@ function _setTab(activeId) {
     if(el) el.style.color = id === activeId ? 'var(--brand-text)' : 'var(--text2)';
   });
 }
-const _HIDE_TAB_PAGES = ['scoring','toss','openers','setup','quick-setup','team-draft','score-only','toss-only','live'];
+const _HIDE_TAB_PAGES = ['start','scoring','toss','openers','setup','quick-setup','team-draft','score-only','toss-only','live'];
 function _showTabBar(show) {
   const tb = document.getElementById('cb-bottom-tabs');
   if(!tb) return;
@@ -762,6 +762,7 @@ function route() {
   const routes = {
     home: renderHome, matches: renderMatches, setup: renderSetup,
     'quick-setup': renderQuickSetup,
+    start: renderStartMatch,
     'score-only': renderScoreOnly,
     'team-draft': renderTeamDraft,
     players: renderPlayers,
@@ -786,7 +787,7 @@ function route() {
 // ==================== PULL TO REFRESH ====================
 // Pull down from the very top of a screen to load fresh data. Not on forms (typed names would be lost),
 // not while a pop-up is open, and on the scoring screen it only re-syncs (a full reload would stop the camera).
-const _PTR_OFF = ['quick-setup', 'setup', 'team-draft', 'score-only', 'toss-only', 'toss', 'openers'];
+const _PTR_OFF = ['start','quick-setup', 'setup', 'team-draft', 'score-only', 'toss-only', 'toss', 'openers'];
 const _PTR = { y0: null, x0: 0, dy: 0, busy: false, el: null };
 function _ptrEl() {
   if (_PTR.el) return _PTR.el;
@@ -1082,15 +1083,15 @@ const HOME_CSS = `
 .hf-scroll{display:flex;gap:12px;overflow-x:auto;margin:0 -12px;padding:6px 12px 16px;scroll-padding-inline:12px;scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .hf-scroll::-webkit-scrollbar{display:none}
 .h-ava.prof-ava{width:96px;height:96px;font-size:34px}
-.card-ed{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.card-ed .sheet{width:100%;max-width:520px;max-height:88vh;overflow-y:auto;border-radius:26px 26px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(30,41,59,.96),rgba(15,23,42,.98));border-top:1px solid rgba(255,255,255,.14);color:#fff}
+.card-ed{position:fixed;inset:0;z-index:300;overflow:hidden;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.card-ed .sheet{box-sizing:border-box;width:100%;max-width:520px;max-height:88vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;border-radius:26px 26px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(30,41,59,.96),rgba(15,23,42,.98));border-top:1px solid rgba(255,255,255,.14);color:#fff}
 .card-ed h3{font-size:18px;font-weight:900;margin:0 0 4px}
 .card-ed.req{z-index:99995;background:rgba(2,6,23,.85)}
 .card-ed .lbl.miss{color:#f87171}
 .card-ed .ced-err{margin-top:8px;font-size:13px;font-weight:700;color:#f87171;line-height:1.4}
 .card-ed .lbl{font-size:11px;font-weight:800;letter-spacing:1px;color:rgba(255,255,255,.55);margin:16px 0 8px;text-transform:uppercase}
-.card-ed .faces{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-.card-ed .faces button{aspect-ratio:1;border-radius:50%;padding:0;border:2px solid transparent;background:none;touch-action:manipulation}
+.card-ed .faces{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;width:100%}
+.card-ed .faces button{aspect-ratio:1;min-width:0;width:100%;overflow:hidden;border-radius:50%;padding:0;border:2px solid transparent;background:none;touch-action:manipulation}
 .card-ed .faces button.on{border-color:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
 .card-ed .faces .h-ava{width:100%;height:100%}
 .card-ed .seg{display:flex;flex-wrap:wrap;gap:8px}
@@ -1512,7 +1513,8 @@ function openStartSheet() {
   el.innerHTML = `<div style="width:100%;max-width:520px;margin:0 auto;background:var(--bg-card);border-radius:18px 18px 0 0;padding:8px 0 calc(12px + env(safe-area-inset-bottom,0px))">
     <div style="width:40px;height:4px;border-radius:2px;background:var(--border);margin:6px auto 10px"></div>
     <div style="padding:0 16px 6px;font-size:17px;font-weight:900;color:var(--text)">Start a match</div>
-    ${item('⚡', 'Quick match', 'Team names and overs — add players as you go', "navigate('quick-setup')", true)}
+    ${item('🏏', 'Start a match', 'Pick teams and today\u2019s players in a few taps', "_SM=null;navigate('start')", true)}
+    ${item('⚡', 'Quick match', 'Team names and overs — add players as you go', "navigate('quick-setup')")}
     ${item('📋', 'Full setup', 'Squads, rules, common player', "navigate('setup')")}
     ${item('🏆', 'Series', 'Pick captains, draft teams, play several matches', "navigate('team-draft')")}
     ${item('🎯', 'Score only', 'Just runs and wickets, no player names', "navigate('score-only')")}
@@ -2401,21 +2403,24 @@ async function openCardEditor(enc, required) {
     d: Object.assign({ bat: '', bowl: '', role: '', jersey: null }, (!taken && p && p.details) || {}) };
   _drawCardEditor();
 }
+function _cedPick(b, f, v) { _ced.d[f] = _ced.d[f] === v ? '' : v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', _ced.d[f] === x.dataset.v)); b.parentNode.previousElementSibling?.classList.remove('miss'); }
+function _cedFace(b, f) { _ced.avatar = f; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
 const _cedTakenMsg = n => `Another phone already uses the name “${n}”. Add your surname or a nickname, or ask the admin to reset it.`;
 // everyone who signs up fills these once, so the scorer knows how they play
 function _needsMatchDetails() { const u = _getUserProfile(); return !!(u && u.name && !u.detailsDone); }
 function askMatchDetails() { const u = _getUserProfile(); if (u && u.name && !document.getElementById('card-ed')) openCardEditor(encodeURIComponent(u.name), true); }
 function _drawCardEditor() {
   const c = _ced; if (!c) return;
+  const sy = document.querySelector('#card-ed .sheet')?.scrollTop || 0;
   document.getElementById('card-ed')?.remove();
-  const auto = 'pack:' + _autoPack(c.name), cur = c.avatar || auto, sy = document.querySelector('#card-ed .sheet')?.scrollTop || 0;
+  const auto = 'pack:' + _autoPack(c.name), cur = c.avatar || auto;
   const faces = _AV_PICK.map(id => 'pack:' + id);
-  const seg = (field, opts) => '<div class="seg">' + opts.map(([v, l]) => `<button data-f="${field}" data-v="${v}" class="${c.d[field] === v ? 'on' : ''}" onclick="_ced.d['${field}']=_ced.d['${field}']==='${v}'?'':'${v}';_drawCardEditor()">${l}</button>`).join('') + '</div>';
+  const seg = (field, opts) => '<div class="seg">' + opts.map(([v, l]) => `<button data-f="${field}" data-v="${v}" class="${c.d[field] === v ? 'on' : ''}" onclick="_cedPick(this,'${field}','${v}')">${l}</button>`).join('') + '</div>';
   const el = document.createElement('div'); el.id = 'card-ed'; el.className = 'card-ed';
   if (c.required) el.classList.add('req'); else el.onclick = e => { if (e.target === el) el.remove(); };
   const miss = f => c.required && c.tried && !c.d[f] ? ' miss' : '';
   const FACE = `    <div class="lbl">Face</div>
-    <div class="faces">${faces.map(f => `<button class="${cur === f ? 'on' : ''}" onclick="_ced.avatar='${f}';_drawCardEditor()" aria-label="Face ${f.slice(6)}">${_pava(c.name, f)}</button>`).join('')}
+    <div class="faces">${faces.map(f => `<button class="${cur === f ? 'on' : ''}" onclick="_cedFace(this,'${f}')" aria-label="Face ${f.slice(6)}">${_pava(c.name, f)}</button>`).join('')}
       <button class="${/^data:/.test(cur) ? 'on' : ''}" onclick="document.getElementById('ced-file').click()" aria-label="Upload a photo" style="background:rgba(255,255,255,.08);color:#fff;font-size:22px;border:2px dashed rgba(255,255,255,.25)">${/^data:/.test(cur) ? _pava(c.name, cur) : '\u{1F4F7}'}</button></div>
     <input id="ced-file" type="file" accept="image/*" style="display:none" onchange="_cedPhoto(this.files[0])">`;
   el.innerHTML = `<div class="sheet">
@@ -2483,6 +2488,285 @@ async function setAvatar(encodedName, emoji) {
     await apiCall('set_player_card', {player_name: name, avatar: emoji, card_token: _cardTokens()[name.toLowerCase().trim()] || ''});
     renderProfile(encodedName);
   } catch(e) { /* silent */ }
+}
+
+// ==================== START A MATCH: team A → squad → team B → squad → match → toss ====================
+// One screen per step, one big button at the bottom. Teams and last squads come from past matches
+// (recent_teams) plus the teams saved on this phone, so nobody has to set teams up first.
+const SM_CSS = `<style id="sm-css">
+.sm{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:60}
+.sm-top{display:flex;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;border-bottom:1px solid var(--border);background:var(--bg-card)}
+.sm-back{width:40px;height:40px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:20px;flex:none;touch-action:manipulation}
+.sm-ttl{flex:1;min-width:0}.sm-ttl b{display:block;font-size:18px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sm-ttl small{display:block;font-size:12px;color:var(--text2);margin-top:1px}
+.sm-steps{display:flex;gap:5px;flex:none}.sm-steps i{width:7px;height:7px;border-radius:4px;background:var(--border)}.sm-steps i.on{width:20px;background:#16a34a}.sm-steps i.done{background:#16a34a;opacity:.5}
+.sm-body{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 16px 120px;-webkit-overflow-scrolling:touch}
+.sm-pane{animation:smIn .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes smIn{from{opacity:0;transform:translateX(calc(var(--d,1) * 36px))}to{opacity:1;transform:none}}
+.sm-foot{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,transparent,var(--bg) 30%);z-index:61}
+.sm-go{width:100%;height:56px;border-radius:16px;border:0;background:#16a34a;color:#fff;font-size:17px;font-weight:900;box-shadow:0 6px 20px rgba(22,163,74,.35);touch-action:manipulation}
+.sm-go:disabled{opacity:.6}
+.sm-in{width:100%;box-sizing:border-box;height:48px;border-radius:14px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:16px;padding:0 14px 0 40px}
+.sm-sw{position:relative;margin-bottom:12px}.sm-sw:before{content:'🔍';position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:15px;opacity:.5}
+.sm-team{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border-radius:16px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);margin-bottom:10px;touch-action:manipulation}
+.sm-team:active{transform:scale(.985)}
+.sm-badge{flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;letter-spacing:-.02em;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.sm-tn{flex:1;min-width:0}.sm-tn b{display:block;font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sm-tn small{display:block;font-size:12px;color:var(--text2);margin-top:2px}
+.sm-stack{display:flex;margin-top:7px}.sm-stack .h-ava{width:24px;height:24px;margin-right:-7px;border:2px solid var(--bg-card);font-size:12px}
+.sm-stack em{font-style:normal;font-size:11px;font-weight:800;color:var(--text2);margin-left:12px;align-self:center}
+.sm-new{border-style:dashed;color:#16a34a;font-weight:800}
+.sm-sec{font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--text2);margin:16px 2px 8px}
+.sm-p{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:9px 10px;border-radius:14px;border:1px solid transparent;background:none;color:var(--text);touch-action:manipulation}
+.sm-p .h-ava{width:42px;height:42px;flex:none;font-size:20px}
+.sm-p .nm{flex:1;min-width:0}.sm-p .nm b{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sm-p .nm small{display:block;font-size:11.5px;color:var(--text2)}.sm-p .nm small.last{color:#16a34a;font-weight:700}
+.sm-tick{width:26px;height:26px;border-radius:50%;border:2px solid var(--border);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:900}
+.sm-p.on{background:rgba(22,163,74,.08);border-color:rgba(22,163,74,.3)}.sm-p.on .sm-tick{background:#16a34a;border-color:#16a34a}
+.sm-cnt{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 6px;font-size:13px;color:var(--text2)}
+.sm-cnt b{color:var(--text)}.sm-cnt button{border:0;background:none;color:#16a34a;font-weight:800;font-size:13px;padding:6px 0 6px 12px}
+.sm-hero{display:flex;align-items:flex-start;justify-content:space-around;padding:18px 6px 20px;border-radius:22px;background:radial-gradient(circle at 50% 0%,rgba(22,163,74,.22),transparent 70%),var(--bg-card);border:1px solid var(--border)}
+.sm-side{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;text-align:center}
+.sm-side b{font-size:15px;font-weight:900;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sm-side button{border:1px solid var(--border);background:var(--bg);color:var(--text2);font-size:12px;font-weight:700;border-radius:999px;padding:5px 12px}
+.sm-vs{flex:none;margin-top:22px;width:40px;height:40px;transform:rotate(45deg);border-radius:10px;background:var(--text);display:flex;align-items:center;justify-content:center}
+.sm-vs span{transform:rotate(-45deg);color:var(--bg);font-weight:900;font-size:13px}
+.sm-card{margin-top:12px;padding:14px;border-radius:18px;background:var(--bg-card);border:1px solid var(--border)}
+.sm-card h4{font-size:12px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--text2);margin:0 0 10px;display:flex;justify-content:space-between}
+.sm-chips{display:flex;flex-wrap:wrap;gap:8px}
+.sm-chip{min-width:46px;height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-weight:800;font-size:14px;touch-action:manipulation}
+.sm-chip.on{background:#16a34a;border-color:#16a34a;color:#fff}
+.sm-chip small{display:block;font-size:10px;font-weight:600;opacity:.75;margin-top:-2px}
+.sm-step{display:flex;align-items:center;gap:14px}.sm-step button{width:44px;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:22px;font-weight:800}
+.sm-step b{min-width:34px;text-align:center;font-size:22px;font-weight:900}
+.sm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;font-size:14px;font-weight:600}
+.sm-row input[type=number]{width:70px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:16px;text-align:center}
+.sm-sw2{position:relative;width:48px;height:28px;border-radius:14px;background:var(--border);border:0;flex:none;transition:background .2s}
+.sm-sw2:after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.sm-sw2.on{background:#16a34a}.sm-sw2.on:after{transform:translateX(20px)}
+.sm .h-ava{border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.sm .h-ava img{width:100%;height:100%;object-fit:cover;display:block}
+.sm-mini{width:26px!important;height:26px!important;border:2px solid var(--bg-card);font-size:12px}
+.sm-empty{text-align:center;color:var(--text2);font-size:14px;padding:28px 10px;line-height:1.5}
+</style>`;
+const _SM_COLORS = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#4f46e5', '#ea580c', '#059669'];
+function _smHash(s) { let h = 0; for (const ch of String(s || '').toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
+function _smBadge(name, px) {
+  const w = String(name || '?').trim().split(/\s+/), ini = (w.length > 1 ? w[0][0] + w[1][0] : String(name || '?').trim().slice(0, 2)).toUpperCase();
+  return `<span class="sm-badge" style="width:${px}px;height:${px}px;font-size:${Math.round(px * .36)}px;background:${_SM_COLORS[_smHash(name) % _SM_COLORS.length]}">${_escHtml(ini)}</span>`;
+}
+const _smK = n => String(n || '').toLowerCase().trim();
+function _smFace(n) { return _pava(n, (_SM && _SM.faces[_smK(n)]) || null); }
+function _smAgo(t) {
+  if (!t) return ''; const d = new Date(String(t).replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(t) ? '' : 'Z')); if (isNaN(d)) return '';
+  const days = Math.floor((Date.now() - d) / 864e5);
+  return days <= 0 ? 'played today' : days === 1 ? 'played yesterday' : days < 30 ? `played ${days} days ago` : days < 365 ? `played ${Math.floor(days / 30)} month${days >= 60 ? 's' : ''} ago` : 'played over a year ago';
+}
+let _SM = null;
+function _smNew() {
+  const n = k => parseInt(localStorage.getItem(k), 10);
+  return { step: 0, dir: 1, a: null, b: null, teams: null, faces: {}, grounds: null, all: null, q: '', shown: [],
+    overs: n('bc_sm_overs') || 6, ppt: 0, pptTouched: false, ground: localStorage.getItem('bc_sm_ground') || '',
+    common: '', commonBalls: isNaN(n('cricket_common_balls')) ? 3 : n('cricket_common_balls'),
+    retireOn: true, retire: 30, lastMan: true, four: false, more: false, busy: false };
+}
+async function renderStartMatch() {
+  if (!_SM) _SM = _smNew();
+  if (!document.getElementById('sm-css')) document.head.insertAdjacentHTML('beforeend', SM_CSS);
+  _smDraw();
+  if (!_SM.teams) {
+    let r = null; try { r = await apiCall('recent_teams'); } catch (e) {}
+    if (!_SM) return;
+    const teams = ((r && r.teams) || []).map(t => Object.assign({}, t)), seen = new Set(teams.map(t => _smK(t.name)));
+    for (const s of getSavedTeams()) if (s && s.name && !seen.has(_smK(s.name)) && !/^team\s*[12ab]$/i.test(s.name.trim())) {
+      seen.add(_smK(s.name)); teams.push({ name: s.name, matches: 0, last: '', last_squad: s.players || [], players: s.players || [], common: null, saved: true });
+    }
+    _SM.teams = teams; _SM.faces = (r && r.faces) || {};
+    if (_SM.step === 0 || _SM.step === 2) _smDraw();
+  }
+  if (!_SM.grounds) apiCall('get_grounds').then(r => { if (!_SM) return; _SM.grounds = ((r && r.grounds) || []).slice(0, 8); if (_SM.step === 4) _smDraw(); }).catch(() => { if (_SM) _SM.grounds = []; });
+}
+function _smSteps() { return '<div class="sm-steps">' + [0, 1, 2, 3, 4].map(i => `<i class="${i === _SM.step ? 'on' : i < _SM.step ? 'done' : ''}"></i>`).join('') + '</div>'; }
+function _smShell(title, sub, body, foot) {
+  app.innerHTML = `<div class="sm"><div class="sm-top"><button class="sm-back" onclick="_smBack()" aria-label="Back">←</button>
+    <div class="sm-ttl"><b>${title}</b><small>${sub}</small></div>${_smSteps()}</div>
+    <div class="sm-body" id="sm-body"><div class="${_SM._anim ? 'sm-pane' : ''}" style="--d:${_SM.dir}">${body}</div></div>
+    ${foot ? `<div class="sm-foot">${foot}</div>` : ''}</div>`;
+}
+function _smDraw() {
+  const b = document.getElementById('sm-body'), same = _SM._drawn === _SM.step && !!b;
+  _SM._y = same ? b.scrollTop : 0; _SM._anim = !same; _SM._drawn = _SM.step;
+  _smDrawStep();
+  if (_SM && _SM._y) { const nb = document.getElementById('sm-body'); if (nb) nb.scrollTop = _SM._y; }
+}
+function _smDrawStep() {
+  const s = _SM.step;
+  if (s === 0 || s === 2) return _smTeamStep();
+  if (s === 1 || s === 3) return _smSquadStep();
+  return _smMatchStep();
+}
+function _smGo(step) { _SM.dir = step >= _SM.step ? 1 : -1; _SM.step = step; _SM.q = ''; _smDraw(); }
+function _smBack() { if (_SM.step === 0) { _SM = null; navigate('home'); return; } _smGo(_SM.step - 1); }
+
+/* ---- step 0 / 2: pick a team ---- */
+function _smTeamStep() {
+  const side = _SM.step === 0 ? 'A' : 'B';
+  _smShell(`Team ${side}`, side === 'A' ? 'Pick a team, or make a new one' : `Who is playing ${_escHtml((_SM.a && _SM.a.name) || 'them')}?`,
+    `<div class="sm-sw"><input id="sm-q" class="sm-in" placeholder="Search, or type a new team name" autocomplete="off" value="${_escHtml(_SM.q)}" oninput="_SM.q=this.value;_smTeamList()"></div><div id="sm-list"></div>`, '');
+  _smTeamList();
+}
+function _smTeamList() {
+  const el = document.getElementById('sm-list'); if (!el) return;
+  if (!_SM.teams) { el.innerHTML = '<div class="sm-empty"><div class="spin" style="margin:0 auto 10px"></div>Loading your teams…</div>'; return; }
+  const q = _smK(_SM.q), other = _SM.step === 2 && _SM.a ? _smK(_SM.a.name) : '';
+  const list = _SM.teams.filter(t => _smK(t.name) !== other && (!q || _smK(t.name).includes(q) || (t.players || []).some(p => _smK(p).includes(q))));
+  _SM.shown = list;
+  const exact = list.some(t => _smK(t.name) === q) || (q && q === other);
+  let h = q && !exact ? `<button class="sm-team sm-new" onclick="_smNewTeam()">${_smBadge(_SM.q, 48)}<span class="sm-tn"><b>+ New team “${_escHtml(_SM.q.trim())}”</b><small>Pick its players next</small></span></button>` : '';
+  if (!q) h += `<button class="sm-team sm-new" onclick="document.getElementById('sm-q').focus()"><span class="sm-badge" style="width:48px;height:48px;font-size:26px;background:rgba(22,163,74,.15);color:#16a34a;box-shadow:none">+</span><span class="sm-tn"><b>New team</b><small>Type its name in the box above</small></span></button>`;
+  h += list.map((t, i) => {
+    const sq = (t.last_squad && t.last_squad.length ? t.last_squad : t.players || []), more = sq.length - 5;
+    const meta = [t.matches ? `${t.matches} match${t.matches === 1 ? '' : 'es'}` : 'Saved on this phone', _smAgo(t.last)].filter(Boolean).join(' · ');
+    return `<button class="sm-team" onclick="_smPickTeam(${i})">${_smBadge(t.name, 48)}<span class="sm-tn"><b>${_escHtml(t.name)}</b><small>${meta}</small>
+      ${sq.length ? `<span class="sm-stack">${sq.slice(0, 5).map(_smFace).join('')}${more > 0 ? `<em>+${more}</em>` : ''}</span>` : ''}</span></button>`;
+  }).join('');
+  if (!list.length && !q) h += '<div class="sm-empty">No teams yet. Type a team name above to start.</div>';
+  el.innerHTML = h;
+}
+function _smSet(side, t, isNew) {
+  const pool = [], seen = new Set(), add = n => { const k = _smK(n); if (k && !seen.has(k)) { seen.add(k); pool.push(String(n).trim()); } };
+  (t.last_squad || []).forEach(add); (t.players || []).forEach(add);
+  const otherSide = _SM[side === 'a' ? 'b' : 'a'], taken = new Set(otherSide ? otherSide.picked.map(_smK) : []);
+  _SM[side] = { name: String(t.name).trim(), isNew, pool, last: new Set((t.last_squad || []).map(_smK)),
+    picked: (t.last_squad || []).filter(n => !taken.has(_smK(n))).map(n => String(n).trim()) };
+  if (t.common && !_SM.common) _SM.common = t.common;
+}
+function _smPickTeam(i) { const t = _SM.shown[i]; if (!t) return; _smSet(_SM.step === 0 ? 'a' : 'b', t, false); _smGo(_SM.step + 1); }
+function _smNewTeam() { const n = _SM.q.trim().slice(0, 30); if (!n) return; _smSet(_SM.step === 0 ? 'a' : 'b', { name: n }, true); _smGo(_SM.step + 1); }
+
+/* ---- step 1 / 3: who is playing today ---- */
+function _smSide() { return _SM.step <= 1 ? 'a' : 'b'; }
+function _smSquadStep() {
+  const T = _SM[_smSide()]; if (!T) return _smGo(_SM.step - 1);
+  _smShell(_escHtml(T.name), 'Tick who is playing today',
+    `<div class="sm-sw"><input id="sm-q" class="sm-in" placeholder="Find or add a player" autocomplete="off" value="${_escHtml(_SM.q)}" oninput="_SM.q=this.value;_smSquadList()" onkeydown="if(event.key==='Enter'){event.preventDefault();_smAddTyped()}"></div>
+     <div class="sm-cnt"><span id="sm-count"></span><span><button onclick="_smAll(true)">All</button><button onclick="_smAll(false)">None</button></span></div>
+     <div id="sm-list"></div>`,
+    `<button class="sm-go" id="sm-next" onclick="_smGo(_SM.step + 1)"></button>`);
+  _smSquadList(); _smCount();
+  if (!_SM.all) apiCall('list_all_players').then(r => { if (!_SM) return; _SM.all = ((r && r.players) || []).map(p => { if (p.avatar && !_SM.faces[_smK(p.name)]) _SM.faces[_smK(p.name)] = p.avatar; return p.name; }); if (_SM.q) _smSquadList(); }).catch(() => {});
+}
+function _smRow(n, T, sub) {
+  const on = T.picked.some(x => _smK(x) === _smK(n));
+  return `<button class="sm-p${on ? ' on' : ''}" data-k="${_escHtml(_smK(n))}" onclick="_smToggle(this)">${_smFace(n)}<span class="nm"><b>${_escHtml(n)}</b>${sub}</span><span class="sm-tick">${on ? '✓' : ''}</span></button>`;
+}
+function _smSquadList() {
+  const el = document.getElementById('sm-list'); if (!el) return;
+  const T = _SM[_smSide()], q = _smK(_SM.q), mine = new Set(T.pool.map(_smK));
+  const sub = n => T.last.has(_smK(n)) ? '<small class="last">● Played last match</small>' : '<small>Played for this team</small>';
+  let rows = T.pool.filter(n => !q || _smK(n).includes(q)).map(n => _smRow(n, T, T.added && T.added.has(_smK(n)) || T.isNew ? '<small>Added today</small>' : sub(n)));
+  let h = '';
+  if (q && !T.pool.some(n => _smK(n) === q)) h += `<button class="sm-p" onclick="_smAddTyped()"><span class="h-ava" style="background:rgba(22,163,74,.15);color:#16a34a;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center">+</span><span class="nm"><b>Add “${_escHtml(_SM.q.trim())}”</b><small>New to this team</small></span></button>`;
+  h += rows.join('');
+  if (q && _SM.all) {
+    const others = _SM.all.filter(n => !mine.has(_smK(n)) && _smK(n).includes(q)).slice(0, 12);
+    if (others.length) h += '<div class="sm-sec">Other players</div>' + others.map(n => _smRow(n, T, '<small>Has played in this app</small>')).join('');
+  }
+  if (!T.pool.length && !q) h += `<div class="sm-empty">No players yet for ${_escHtml(T.name)}.<br>Type a name above and tap Add.<br><br>Or skip, and add players during the match.</div>`;
+  el.innerHTML = h;
+}
+function _smCount() {
+  const T = _SM[_smSide()], n = T.picked.length, c = document.getElementById('sm-count'), b = document.getElementById('sm-next');
+  if (c) c.innerHTML = `<b>${n}</b> picked`;
+  if (b) b.textContent = n ? `Next · ${n} player${n === 1 ? '' : 's'}` : 'Skip · add players during the match';
+}
+function _smInOther(k) { const O = _SM[_smSide() === 'a' ? 'b' : 'a']; return O && O.picked.some(x => _smK(x) === k) ? O.name : ''; }
+function _smToggle(btn) {
+  const T = _SM[_smSide()], k = btn.dataset.k, i = T.picked.findIndex(x => _smK(x) === k);
+  if (i >= 0) T.picked.splice(i, 1);
+  else {
+    const o = _smInOther(k); if (o) { showToast(`Already playing for ${o}. For someone who plays for both, use Common player on the next screen.`, 3500); return; }
+    const n = btn.querySelector('.nm b').textContent; T.picked.push(n); if (!T.pool.some(x => _smK(x) === k)) { T.pool.push(n); (T.added = T.added || new Set()).add(k); }
+  }
+  const on = i < 0; btn.classList.toggle('on', on); btn.querySelector('.sm-tick').textContent = on ? '✓' : '';
+  if (navigator.vibrate) navigator.vibrate(8); _smCount();
+}
+function _smAddTyped() {
+  const T = _SM[_smSide()], n = _SM.q.trim().replace(/\s+/g, ' ').slice(0, 30); if (!n) return;
+  const k = _smK(n), o = _smInOther(k); if (o) { showToast(`Already playing for ${o}`); return; }
+  const have = T.pool.find(x => _smK(x) === k);
+  if (!have) { T.pool.unshift(n); (T.added = T.added || new Set()).add(k); } if (!T.picked.some(x => _smK(x) === k)) T.picked.push(have || n);
+  _SM.q = ''; const q = document.getElementById('sm-q'); if (q) { q.value = ''; q.focus(); }
+  _smSquadList(); _smCount();
+}
+function _smAll(on) {
+  const T = _SM[_smSide()];
+  if (on) { for (const n of T.pool) if (!T.picked.some(x => _smK(x) === _smK(n)) && !_smInOther(_smK(n))) T.picked.push(n); }
+  else T.picked = [];
+  _smSquadList(); _smCount();
+}
+
+/* ---- step 4: the match ---- */
+function _smPpt() { if (_SM.pptTouched) return _SM.ppt; const m = Math.max(_SM.a ? _SM.a.picked.length : 0, _SM.b ? _SM.b.picked.length : 0); return m >= 2 ? m : 6; }
+function _smMatchStep() {
+  const A = _SM.a, B = _SM.b; if (!A || !B) return _smGo(A ? 2 : 0);
+  const side = (T, st) => `<div class="sm-side">${_smBadge(T.name, 68)}<b>${_escHtml(T.name)}</b>
+    <span style="display:flex">${T.picked.slice(0, 4).map(n => `<span style="margin-right:-6px">${_pava(n, _SM.faces[_smK(n)] || null, 'sm-mini')}</span>`).join('')}</span>
+    <button onclick="_smGo(${st})">${T.picked.length ? `${T.picked.length} player${T.picked.length === 1 ? '' : 's'} · Edit` : 'Add players'}</button></div>`;
+  const OV = [3, 4, 5, 6, 8, 10, 12, 20];
+  const chip = (on, label, js, small) => `<button class="sm-chip${on ? ' on' : ''}" onclick="${js}">${label}${small ? `<small>${small}</small>` : ''}</button>`;
+  const grounds = (_SM.grounds || []).map(g => g.name);
+  if (_SM.ground && !grounds.some(g => _smK(g) === _smK(_SM.ground))) grounds.unshift(_SM.ground);
+  const gCount = n => { const g = (_SM.grounds || []).find(x => _smK(x.name) === _smK(n)); return g && g.matchCount ? `${g.matchCount} match${g.matchCount === 1 ? '' : 'es'}` : ''; };
+  const commons = []; for (const n of [_SM.common, localStorage.getItem('cricket_default_common') || '']) if (n && !commons.some(x => _smK(x) === _smK(n))) commons.push(n);
+  const sw = (on, js) => `<button class="sm-sw2${on ? ' on' : ''}" onclick="${js};_smDraw()" role="switch" aria-checked="${on}"></button>`;
+  _smShell('Start a match', `${_escHtml(A.name)} v ${_escHtml(B.name)}`,
+    `<div class="sm-hero">${side(A, 1)}<div class="sm-vs"><span>VS</span></div>${side(B, 3)}</div>
+    <div class="sm-card"><h4>Overs</h4><div class="sm-chips">${OV.map(o => chip(_SM.overs === o, o, `_SM.overs=${o};_smDraw()`)).join('')}
+      ${OV.includes(_SM.overs) ? '' : chip(true, _SM.overs, '')}</div>
+      <div class="sm-row" style="padding-bottom:0"><span style="color:var(--text2);font-weight:600">Other number</span><input type="number" inputmode="numeric" min="1" max="50" placeholder="${_SM.overs}" onchange="const v=parseInt(this.value,10);if(v>=1&&v<=50){_SM.overs=v;_smDraw()}"></div></div>
+    <div class="sm-card"><h4>Players per side</h4><div class="sm-step"><button onclick="_SM.ppt=Math.max(2,_smPpt()-1);_SM.pptTouched=true;_smDraw()" aria-label="Fewer">−</button><b id="sm-ppt">${_smPpt()}</b><button onclick="_SM.ppt=Math.min(15,_smPpt()+1);_SM.pptTouched=true;_smDraw()" aria-label="More">+</button>
+</div>
+      <div style="font-size:12.5px;color:var(--text2);margin-top:8px">All out after ${_smPpt() - 1} wicket${_smPpt() === 2 ? '' : 's'}${_SM.lastMan ? ', or the last man can bat on alone' : ''}</div></div>
+    <div class="sm-card"><h4>Ground <span style="text-transform:none;letter-spacing:0;font-weight:600">optional</span></h4><div class="sm-chips">
+      ${grounds.slice(0, 8).map((g, i) => chip(_smK(_SM.ground) === _smK(g), _escHtml(g), `_SM.ground=_SM.ground&&_smK(_SM.ground)===_smK(${_escHtml(JSON.stringify(g))})?'':${_escHtml(JSON.stringify(g))};_smDraw()`, gCount(g))).join('')}</div>
+      <input class="sm-in" style="margin-top:10px;padding-left:14px;height:44px" placeholder="${grounds.length ? 'Or type a new ground' : 'Type the ground name'}" value="${grounds.slice(0, 8).some(g => _smK(g) === _smK(_SM.ground)) ? '' : _escHtml(_SM.ground)}" onchange="_SM.ground=this.value.trim().slice(0,40);_smDraw()"></div>
+    <div class="sm-card"><h4>Common player <span style="text-transform:none;letter-spacing:0;font-weight:600">bats for both sides</span></h4><div class="sm-chips">
+      ${chip(!_SM.common, 'None', `_SM.common='';_smDraw()`)}${commons.map(n => chip(_smK(_SM.common) === _smK(n), _escHtml(n), `_SM.common=${_escHtml(JSON.stringify(n))};_smDraw()`)).join('')}</div>
+      <input class="sm-in" style="margin-top:10px;padding-left:14px;height:44px" placeholder="Or type a name" onchange="if(this.value.trim()){_SM.common=this.value.trim().slice(0,30);_smDraw()}"></div>
+    <div class="sm-card"><h4>Scoring</h4>${levelPicker('start')}</div>
+    <div class="sm-card"><h4 onclick="_SM.more=!_SM.more;_smDraw()" style="cursor:pointer;margin:0">More rules <span>${_SM.more ? '▲' : '▼'}</span></h4>
+      ${_SM.more ? `<div style="margin-top:8px">
+        <div class="sm-row"><span>Batter retires at</span><span style="display:flex;gap:10px;align-items:center"><input type="number" inputmode="numeric" min="5" max="200" value="${_SM.retire}" ${_SM.retireOn ? '' : 'disabled'} onchange="_SM.retire=Math.max(5,parseInt(this.value,10)||30)">${sw(_SM.retireOn, '_SM.retireOn=!_SM.retireOn')}</span></div>
+        <div class="sm-row"><span>Last man can bat alone</span>${sw(_SM.lastMan, '_SM.lastMan=!_SM.lastMan')}</div>
+        <div class="sm-row"><span>Two innings each</span>${sw(_SM.four, '_SM.four=!_SM.four')}</div>
+        ${_SM.common ? `<div class="sm-row"><span>Common player balls per over<br><small style="color:var(--text2);font-weight:500">0 = no limit</small></span><input type="number" inputmode="numeric" min="0" max="6" value="${_SM.commonBalls}" onchange="_SM.commonBalls=Math.max(0,Math.min(6,parseInt(this.value,10)||0))"></div>` : ''}
+      </div>` : ''}</div>`,
+    `<button class="sm-go" id="sm-create" onclick="_smCreate()">Next: toss →</button>`);
+}
+async function _smCreate() {
+  if (_SM.busy) return; const A = _SM.a, B = _SM.b, btn = document.getElementById('sm-create');
+  if (_smK(A.name) === _smK(B.name)) { showToast('The two teams need different names'); return; }
+  _SM.busy = true; btn.disabled = true; btn.textContent = 'Starting…';
+  try {
+    const res = await apiCall('create_match', {
+      team_a: A.name, team_b: B.name, overs: _SM.overs, players_per_team: _smPpt(),
+      retire_at: _SM.retireOn ? _SM.retire : 0, last_man_batting: _SM.lastMan, four_innings: _SM.four,
+      team_a_players: A.picked.filter(n => _smK(n) !== _smK(_SM.common)), team_b_players: B.picked.filter(n => _smK(n) !== _smK(_SM.common)),
+      common_player: _SM.common || null, common_player_balls: _SM.common ? _SM.commonBalls : 0,
+      ground: _SM.ground ? { name: _SM.ground, lat: null, lng: null } : null
+    });
+    if (res && res.match_id) {
+      if (A.picked.length >= 2) saveTeam(A.name, A.picked); if (B.picked.length >= 2) saveTeam(B.name, B.picked);
+      localStorage.setItem('bc_sm_overs', String(_SM.overs)); if (_SM.ground) localStorage.setItem('bc_sm_ground', _SM.ground);
+      if (_SM.common) { localStorage.setItem('cricket_default_common', _SM.common); localStorage.setItem('cricket_common_balls', String(_SM.commonBalls)); }
+      if (res.invite_code) showToast('Co-scorer code: ' + res.invite_code, 5000);
+      _SM = null; navigate('toss/' + res.match_id); return;
+    }
+    if (res && res.status === 'queued_offline') { showToast('No connection. The match is saved and will start when you are back online.', 4000); }
+    else showToast((res && res.error) || 'Could not start the match. Try again.');
+  } catch (e) { showToast('Could not start the match: ' + e.message); }
+  _SM.busy = false; btn.disabled = false; btn.textContent = 'Next: toss →';
 }
 
 function renderQuickSetup() {
