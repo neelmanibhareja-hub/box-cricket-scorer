@@ -461,7 +461,10 @@ async function _apiExec(action, data, isSilent, isWrite) {
         try { json = text ? JSON.parse(text) : null; } catch(e) { json = null; }
         if (json && json._retry) { lastErr = 'Server busy'; }                    // lost a write race — safe to resend
         else if (!res.ok && res.status >= 500) { lastErr = 'Server error ' + res.status; }
-        else if (json && typeof json === 'object') { if (isWrite) _apiWriteSeq++; _afterApi(action, data, json); return json; }
+        else if (json && typeof json === 'object') {
+          // the server said the saved admin PIN is wrong (it was changed): forget it, so this phone stops counting as wrong tries
+          if (json._admin_bad) { try { localStorage.removeItem('cricket_admin'); localStorage.removeItem('cricket_admin_pin'); } catch(e) {} }
+          if (isWrite) _apiWriteSeq++; _afterApi(action, data, json); return json; }
         else if (!res.ok) { return { error: 'Server error ' + res.status }; }
         else { lastErr = 'Empty response from server'; }
       } catch(e) {
@@ -1190,12 +1193,19 @@ async function _loadMatches() {
 }
 const _byNewest = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
 
+// My profile: the name this phone signed up with (no sign-up yet → the sign-up slides)
+function _isMe(n) { const u = _getUserProfile(); return !!(u && u.name && String(u.name).toLowerCase().trim() === String(n || '').toLowerCase().trim()); }
+function openMyProfile() {
+  const u = _getUserProfile();
+  document.getElementById('cb-more-sheet') && (document.getElementById('cb-more-sheet').style.display = 'none');
+  if (u && u.name) navigate('profile/' + encodeURIComponent(u.name)); else showOnboarding();
+}
 function _homeHeader(title, back) {
   const p = _getUserProfile();
   return `<div style="flex:none;background:var(--bar);padding:0 12px;height:52px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:50">
     ${back ? `<button onclick="navigate('home')" aria-label="Back" style="background:none;border:0;color:#fff;font-size:22px;min-width:40px;min-height:40px;cursor:pointer">←</button>` : ''}
     <span style="flex:1;color:#fff;font-weight:900;font-size:18px;cursor:pointer" ${back ? '' : 'onclick="_adminTap()"'}>${title}</span>
-    ${p && !back ? `<button onclick="showOnboarding()" style="background:rgba(255,255,255,.16);border:0;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:0 10px;border-radius:18px;cursor:pointer">${_escHtml(p.avatar || '')} ${_escHtml(p.name || '')}</button>` : ''}
+    ${p && !back ? `<button id="bc-me-btn" aria-label="My profile" onclick="openMyProfile()" style="background:rgba(255,255,255,.16);border:0;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:0 10px;border-radius:18px;cursor:pointer">\u{1F464} ${_escHtml(p.name || '')}</button>` : ''}
     ${back ? '' : `<button onclick="shareApp()" style="background:rgba(255,255,255,.16);border:0;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:0 12px;border-radius:18px;cursor:pointer">Share app</button>`}
   </div>`;
 }
@@ -2043,141 +2053,235 @@ async function _profileBets(name) {
   const up = me.points - 1000;
   el.innerHTML = `<div style="margin-top:10px;font-size:14px;font-weight:700;color:var(--text2)">💰 Betting points <b style="color:#f59e0b">${me.points}</b> <span style="color:${up >= 0 ? '#16a34a' : '#dc2626'}">(${up >= 0 ? '+' : ''}${up})</span></div>`;
 }
+// ===== PLAYER PROFILE: photo header, then Matches · Stats · Teams · Details =====
+const PF_CSS = `
+.pf-hero{position:relative;height:300px;overflow:hidden;background:#0b3d22;color:#fff}
+.pf-hero .pf-bg{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(22px) brightness(.55);transform:scale(1.15)}
+.pf-hero .pf-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,.15) 55%,rgba(3,20,11,.92) 100%)}
+.pf-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 10px 0;z-index:2}
+.pf-top button{min-width:44px;min-height:44px;border-radius:22px;border:0;background:rgba(0,0,0,.35);color:#fff;font-size:15px;font-weight:700;cursor:pointer;touch-action:manipulation;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.pf-top .pf-pill{padding:0 14px}
+.pf-face{position:absolute;left:50%;top:58px;transform:translateX(-50%);width:132px;height:132px;border-radius:34px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45);border:3px solid rgba(255,255,255,.85);background:#1f2937;display:flex;align-items:center;justify-content:center;font-size:64px;z-index:1;padding:0}
+.pf-face img{width:100%;height:100%;object-fit:cover}
+.pf-id{position:absolute;left:0;right:0;bottom:14px;text-align:center;padding:0 16px;z-index:1}
+.pf-id h1{margin:0;font-size:25px;font-weight:900;letter-spacing:-.01em;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-id .pf-sub{font-size:13.5px;color:#d1fae5;margin-top:3px}
+.pf-tabs{position:sticky;top:0;z-index:20;display:flex;background:var(--bar);padding:0 6px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.pf-tabs button{flex:1;background:none;border:0;color:#a7c4b2;font-size:14.5px;font-weight:700;padding:13px 4px 11px;border-bottom:3px solid transparent;cursor:pointer;touch-action:manipulation}
+.pf-tabs button.on{color:#fff;border-bottom-color:#4ade80}
+.pf-pane{padding:14px 12px 40px}
+.pf-seg{display:flex;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:3px;margin-bottom:12px}
+.pf-seg button{flex:1;border:0;background:none;color:var(--text2);font-weight:700;font-size:14px;padding:9px 4px;border-radius:9px;cursor:pointer;touch-action:manipulation}
+.pf-seg button.on{background:var(--brand);color:#fff}
+.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pf-tile{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:12px 6px 10px;text-align:center}
+.pf-tile b{display:block;font-family:var(--font-score);font-size:30px;line-height:1;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.pf-tile span{display:block;font-size:12px;color:var(--text2);margin-top:5px;font-weight:600}
+.pf-tile.hi b{color:var(--brand-text)}
+.pf-rec{display:flex;gap:8px;margin-bottom:12px}
+.pf-rec div{flex:1;background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:10px;text-align:center;font-size:12px;color:var(--text2);font-weight:600}
+.pf-rec b{display:block;font-family:var(--font-score);font-size:24px;color:var(--text)}
+.pf-card{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:13px 14px;margin-bottom:10px}
+.pf-mc{cursor:pointer;touch-action:manipulation}
+.pf-mc .pf-when{font-size:12.5px;color:var(--text2);display:flex;justify-content:space-between;gap:8px}
+.pf-mc .pf-row{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;font-size:15px}
+.pf-mc .pf-row.won{font-weight:800}
+.pf-mc .pf-sc{font-family:var(--font-score);font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+.pf-mc .pf-sc small{font-family:var(--font-body);font-size:12px;color:var(--text2);font-weight:500;margin-left:3px}
+.pf-mc .pf-res{font-size:13px;color:var(--text2);margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+.pf-mc .pf-mine{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:700;background:rgba(22,163,74,.12);color:var(--brand-text);border-radius:8px;padding:4px 9px}
+.pf-team{display:flex;gap:12px;align-items:center}
+.pf-team i{width:52px;height:52px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-weight:800;font-size:20px;flex:none}
+.pf-team .pf-tn{font-weight:800;font-size:16px}
+.pf-team .pf-ts{font-size:13px;color:var(--text2);margin-top:2px}
+.pf-team .pf-tr{font-size:13.5px;color:var(--text2);margin-top:6px}
+.pf-team .pf-tr b{color:var(--text)}
+.pf-det{display:flex;justify-content:space-between;padding:12px 2px;border-top:1px solid var(--border);font-size:15px}
+.pf-det:first-of-type{border-top:0}
+.pf-det span{color:var(--text2)}
+.pf-det b{text-align:right}
+.pf-h{font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text2);margin:16px 2px 8px}
+.pf-btn{display:block;width:100%;min-height:46px;border-radius:13px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-weight:800;font-size:15px;cursor:pointer;touch-action:manipulation;margin-top:10px}
+.pf-btn.pri{background:#16a34a;border-color:#16a34a;color:#fff}
+`;
+function _pfCss() { if (!document.getElementById('pf-css')) { const st = document.createElement('style'); st.id = 'pf-css'; st.textContent = PF_CSS; document.head.appendChild(st); } }
+let _pfData = null, _pfTab = 'matches', _pfSeg = 'bat';
+const _pfEnc = n => encodeURIComponent(n).replace(/'/g, '%27');
+function _pfTeamColor(n) { let h = 0; for (const c of String(n)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ['#0f766e', '#1d4ed8', '#b45309', '#7c3aed', '#be123c', '#15803d', '#0369a1', '#a21caf'][h % 8]; }
+function _pfInitials(n) { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[1][0] : String(n).slice(0, 2)).toUpperCase(); }
+function _pfDate(d) { const t = Date.parse(String(d || '').replace(' ', 'T') + (String(d || '').length <= 16 ? 'Z' : '')); return isNaN(t) ? '' : new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); }
+
 async function renderProfile(playerName) {
   const name = decodeURIComponent(playerName);
+  _pfCss();
   app.innerHTML = `<div class="flex-1 flex items-center justify-center flex-col gap-3"><div class="spin"></div><div class="text-sm" style="color:var(--text2)">Loading…</div></div>`;
   try {
     const p = await apiCall('get_player_profile', {player_name: name});
-    const t = p.totals;
+    if (!p || p.error) throw new Error((p && p.error) || 'Could not load');
+    if (!_pfData || _pfData.name.toLowerCase() !== p.name.toLowerCase()) { _pfTab = 'matches'; _pfSeg = 'bat'; }
+    _pfData = p;
+    const E = _escHtml, enc = _pfEnc(p.name), av = _avSrc(p.name, p.avatar);
+    const locked = p.claimed && !_cardTokens()[p.name.toLowerCase().trim()] && localStorage.getItem('cricket_admin') !== 'true';
+    const teams = (p.teams || []).map(t => t.name);
+    const det = p.details ? _detailsLine(p.details) : '';
+    const sub2 = [p.matches.length + ' match' + (p.matches.length !== 1 ? 'es' : ''), teams.length === 1 ? teams[0] : teams.length > 1 ? teams.length + ' teams' : ''].filter(Boolean).join(' · ');
     app.innerHTML = `
-      <div style="background:var(--bar);padding:0 16px;height:48px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:50;box-shadow:0 2px 8px rgba(208,2,27,0.3)">
-        <button onclick="if(history.length>1)history.back();else navigate('home')" aria-label="Back" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;touch-action:manipulation;min-width:44px;min-height:44px">\u2190</button>
-        <span style="color:#fff;font-weight:800;font-size:16px;flex:1">${_escHtml(p.name)}</span>
+      <div class="flex-1 overflow-y-auto" id="pf-scroll">
+        <div class="pf-hero">
+          ${av.img ? `<div class="pf-bg" style="background-image:url('${E(av.img)}')"></div>` : ''}
+          <div class="pf-shade"></div>
+          <div class="pf-top">
+            <button onclick="if(history.length>1)history.back();else navigate('home')" aria-label="Back">←</button>
+            <span style="flex:1"></span>
+            <button class="pf-pill" id="bc-edit-card" onclick="openCardEditor('${enc}')" aria-label="${locked ? 'Card set by the player' : 'Edit my player card'}">${locked ? '\u{1F512}' : '✏️ Edit'}</button>
+            <button class="pf-pill" id="pf-share" onclick="shareProfileCard()" aria-label="Share profile">\u{1F4E4} Share</button>
+          </div>
+          <button class="pf-face" onclick="openCardEditor('${enc}')" aria-label="Edit player card">${av.img ? `<img src="${E(av.img)}" alt="" onerror="this.remove()">` : E(av.emoji || '\u{1F3CF}')}</button>
+          <div class="pf-id">
+            <h1>${E(p.name)}${_isMe(p.name) ? ' <span id="bc-prof-you" style="font-size:12px;font-weight:800;color:#fff;background:#16a34a;border-radius:999px;padding:2px 9px;vertical-align:middle">You</span>' : ''}</h1>
+            <div class="pf-sub" id="bc-prof-det">${E(det)}${det ? '<br>' : ''}<span style="color:#a7c4b2">${E(sub2)}</span></div>
+          </div>
+        </div>
+        <div class="pf-tabs" id="pf-tabs">
+          ${[['matches', 'Matches'], ['stats', 'Stats'], ['teams', 'Teams'], ['details', 'Details']].map(([k, l]) => `<button data-t="${k}" class="${_pfTab === k ? 'on' : ''}" onclick="_pfShow('${k}')">${l}</button>`).join('')}
+        </div>
+        <div class="pf-pane" id="pf-pane"></div>
       </div>
-      <div class="flex-1 overflow-y-auto">
-        <!-- Avatar & Name -->
-        <div class="flex flex-col items-center py-5">
-          <button onclick="openCardEditor('${encodeURIComponent(p.name).replace(/'/g, '%27')}')" aria-label="Edit player card" class="active:scale-95 transition-transform" style="background:none;border:0;padding:0;margin-bottom:8px;touch-action:manipulation">${_pava(p.name, p.avatar, 'prof-ava')}</button>
-          <div class="text-xl font-bold">${_escHtml(p.name)}</div>
-          ${p.details ? `<div id="bc-prof-det" class="text-sm" style="color:var(--text);margin-top:2px">${_escHtml(_detailsLine(p.details))}</div>` : ''}
-          <div class="text-sm" style="color:var(--text2)">${p.matches.length} match${p.matches.length!==1?'es':''}</div>
-          ${_profileFormHTML(p)}
-          <div id="bc-prof-bets"></div>
-          <button id="bc-edit-card" onclick="openCardEditor('${encodeURIComponent(p.name).replace(/'/g, '%27')}')" style="margin-top:10px;padding:9px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04));color:var(--text);font-weight:700;font-size:14px;touch-action:manipulation">${p.claimed && !_cardTokens()[p.name.toLowerCase().trim()] && localStorage.getItem('cricket_admin') !== 'true' ? '\u{1F512} Card set by the player' : '\u270F\uFE0F Edit my player card'}</button>
-        </div>
-
-        <!-- Career Stats - Cricbuzz-style cards -->
-        <div style="padding:0 12px;display:flex;flex-direction:column;gap:10px;margin-bottom:10px">
-          <!-- Batting card -->
-          <div style="background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.08)">
-            <div style="background:var(--bar);padding:8px 14px">
-              <span style="color:#fff;font-weight:800;font-size:12px;letter-spacing:0.5px;text-transform:uppercase">Batting</span>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0">
-              <div style="text-align:center;padding:12px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:22px;font-weight:900;color:var(--text)">${t.runs}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">Runs</div>
-              </div>
-              <div style="text-align:center;padding:12px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:22px;font-weight:900;color:var(--text)">${t.avg}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">Avg</div>
-              </div>
-              <div style="text-align:center;padding:12px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:22px;font-weight:900;color:var(--text)">${t.sr}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">SR</div>
-              </div>
-              <div style="text-align:center;padding:12px 8px">
-                <div style="font-size:22px;font-weight:900;color:var(--brand-text)">${t.best_score}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">Best</div>
-              </div>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--border)">
-              <div style="text-align:center;padding:10px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:17px;font-weight:700;color:var(--text)">${t.balls_faced}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">Balls</div>
-              </div>
-              <div style="text-align:center;padding:10px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:17px;font-weight:700;color:var(--text)">${t.fours}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">4s</div>
-              </div>
-              <div style="text-align:center;padding:10px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:17px;font-weight:700;color:var(--text)">${t.sixes}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">6s</div>
-              </div>
-              <div style="text-align:center;padding:10px 8px">
-                <div style="font-size:17px;font-weight:700;color:var(--text)">${t.fifties}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">50s</div>
-              </div>
-            </div>
-          </div>
-          <!-- Bowling & Fielding card -->
-          <div style="background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.08)">
-            <div style="background:#1d4ed8;padding:8px 14px">
-              <span style="color:#fff;font-weight:800;font-size:12px;letter-spacing:0.5px;text-transform:uppercase">Bowling &amp; Fielding</span>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0">
-              <div style="text-align:center;padding:12px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:22px;font-weight:900;color:var(--brand-text)">${t.wickets}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">Wkts</div>
-              </div>
-              <div style="text-align:center;padding:12px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:22px;font-weight:900;color:var(--text)">${t.bowl_eco}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">Eco</div>
-              </div>
-              <div style="text-align:center;padding:12px 8px;border-right:1px solid var(--border)">
-                <div style="font-size:22px;font-weight:900;color:var(--text)">${t.catches}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">Catches</div>
-              </div>
-              <div style="text-align:center;padding:12px 8px">
-                <div style="font-size:22px;font-weight:900;color:var(--text)">${t.balls_bowled}</div>
-                <div style="font-size:10px;color:var(--text2);font-weight:600;text-transform:uppercase;margin-top:2px">Balls</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Skills -->
-        ${p.skills ? renderSkillCards(p) : ''}
-
-        <!-- Match History -->
-        <div class="mx-4 mb-4">
-          <h3 class="font-bold text-sm mb-2 uppercase tracking-wide" style="color:var(--text2)">Match History</h3>
-          <div class="space-y-2">
-            ${p.matches.length===0?'<div class="text-sm" style="color:var(--text2)">No matches yet</div>':''}
-            ${p.matches.map(m=>{
-              const bat = m.batting.map(b=>`${b.runs}(${b.balls})${b.how_out?' - '+b.how_out:' *'}`).join(', ');
-              const bowl = m.bowling.map(b=>`${b.wickets}/${b.runs}`).join(', ');
-              return `<div class="card rounded-xl p-3">
-                <div class="flex justify-between items-start">
-                  <div class="text-sm font-medium">${m.team_a} vs ${m.team_b}</div>
-                  <span class="px-2 py-0.5 rounded-full text-xs font-bold ${m.status==='completed'?'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400':'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300'}">${m.status==='completed'?'Done':'Live'}</span>
-                </div>
-                <div class="mt-1 text-xs space-y-0.5" style="color:var(--text2)">
-                  ${bat?`<div>\u{1F3CF} ${bat}</div>`:''}
-                  ${bowl?`<div>\u{26BE} ${bowl}</div>`:''}
-                  ${m.winner?`<div>\u{1F3C6} ${m.winner}</div>`:''}
-                </div>
-              </div>`;
-            }).join('')}
-          </div>
-        </div>
-      </div>
-
-      <!-- Avatar Picker Modal -->
       <div id="modal-avatar" class="modal-overlay" style="display:none">
         <div class="modal-content">
-          <div class="flex justify-between items-center mb-3">
-            <h3 class="font-bold text-lg">Pick Avatar</h3>
-            <button onclick="hideModal('modal-avatar')" class="text-2xl leading-none">&times;</button>
-          </div>
+          <div class="flex justify-between items-center mb-3"><h3 class="font-bold text-lg">Pick Avatar</h3><button onclick="hideModal('modal-avatar')" class="text-2xl leading-none">&times;</button></div>
           <div class="grid grid-cols-5 gap-2" id="avatar-grid">
-            ${AVATARS.map(a=>`<button onclick="setAvatar('${encodeURIComponent(p.name)}','${a}')"
-              class="w-14 h-14 rounded-full flex items-center justify-center text-2xl active:scale-90 transition-transform ${p.avatar===a?'ring-2 ring-cricket-600':''}" style="background:var(--bg);touch-action:manipulation">${a}</button>`).join('')}
+            ${AVATARS.map(a=>`<button onclick="setAvatar('${encodeURIComponent(p.name)}','${a}')" class="w-14 h-14 rounded-full flex items-center justify-center text-2xl active:scale-90 transition-transform ${p.avatar===a?'ring-2 ring-cricket-600':''}" style="background:var(--bg);touch-action:manipulation">${a}</button>`).join('')}
           </div>
         </div>
       </div>`;
-    _profileBets(p.name);
-  } catch(e) { app.innerHTML = `<div class="p-4">Error: ${e.message}</div>`; }
+    _pfShow(_pfTab, true);
+  } catch(e) { app.innerHTML = `<div class="p-4">Error: ${_escHtml(e.message)}</div>`; }
+}
+
+function _pfShow(tab, first) {
+  const p = _pfData; if (!p) return;
+  _pfTab = tab;
+  document.querySelectorAll('#pf-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  const el = document.getElementById('pf-pane'); if (!el) return;
+  el.innerHTML = tab === 'stats' ? _pfStats(p) : tab === 'teams' ? _pfTeams(p) : tab === 'details' ? _pfDetails(p) : _pfMatches(p);
+  if (tab === 'details') _profileBets(p.name);
+  // keep the tabs in view when switching (but don't jump on first draw)
+  if (!first) { const sc = document.getElementById('pf-scroll'), tb = document.getElementById('pf-tabs'); if (sc && tb && sc.scrollTop > tb.offsetTop) sc.scrollTop = tb.offsetTop; }
+}
+
+function _pfEmpty(p) {
+  return `<div id="bc-prof-empty" class="pf-card" style="text-align:center;color:var(--text2);font-size:14px;line-height:1.5;padding:20px 14px"><div style="font-size:30px">\u{1F3CF}</div><b style="color:var(--text)">No matches yet</b><br>Your runs, wickets and form show up here after your first match.</div>
+    <button class="pf-btn pri" onclick="openCardEditor('${_pfEnc(p.name)}')">✏️ Edit my player card</button>`;
+}
+
+function _pfMatches(p) {
+  if (!p.matches.length) return _pfEmpty(p);
+  const E = _escHtml;
+  return p.matches.map(m => {
+    const live = m.status !== 'completed';
+    const rows = (m.scores || []).map(sc => { const won = m.winner && m.winner === sc.team;
+      return `<div class="pf-row${won ? ' won' : ''}"><span>${E(sc.team)}${m.my_team === sc.team ? ' <span style="font-size:11px;color:var(--brand-text);font-weight:800">• YOUR TEAM</span>' : ''}</span><span class="pf-sc">${sc.runs}/${sc.wkts}<small>(${formatOvers(sc.balls)})</small></span></div>`; }).join('')
+      || `<div class="pf-row"><span>${E(m.team_a)} v ${E(m.team_b)}</span></div>`;
+    const bat = (m.batting || []).filter(b => b.balls || b.how_out).map(b => `${b.runs}${b.how_out ? '' : '*'} (${b.balls})`).join(', ');
+    const bowl = (m.bowling || []).filter(b => b.balls).map(b => `${b.wickets}/${b.runs} (${formatOvers(b.balls)})`).join(', ');
+    const mine = [bat ? '\u{1F3CF} ' + bat : '', bowl ? '\u{1F3AF} ' + bowl : ''].filter(Boolean).join('  ·  ');
+    const res = live ? '<span style="color:#dc2626;font-weight:800">● LIVE</span>' : m.winner === 'Tie' ? 'Match tied' : m.winner === 'Match Abandoned' ? 'Abandoned' : m.winner ? E(m.winner) + ' won' + (m.my_team ? (m.winner === m.my_team ? ' — <b style="color:var(--brand-text)">you won</b>' : ' — you lost') : '') : '';
+    return `<div class="pf-card pf-mc" onclick="navigate('${live ? 'live' : 'scorecard'}/${E(m.match_id)}')">
+      <div class="pf-when"><span>${E(_matchWhen({ created_at: m.date }))}${m.overs ? ' · ' + E(m.overs) + ' ov' : ''}${m.ground ? ' · ' + E(m.ground) : ''}</span></div>
+      ${rows}
+      ${mine ? `<div class="pf-mine">${mine}</div>` : ''}
+      ${res ? `<div class="pf-res">${res}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function _pfStats(p) {
+  if (!p.matches.length) return _pfEmpty(p);
+  const t = p.totals, c = p.career || {};
+  const tile = (v, l, hi) => `<div class="pf-tile${hi ? ' hi' : ''}"><b>${v}</b><span>${l}</span></div>`;
+  const outs = t.outs || 0, bb = t.balls_bowled || 0;
+  let grid = '';
+  if (_pfSeg === 'bat') grid = [
+    tile(p.matches.length, 'Matches'), tile(c.bat_inns || 0, 'Innings'), tile(c.not_outs || 0, 'Not out'),
+    tile(t.runs, 'Runs', 1), tile(t.best_score + (c.best_not_out ? '*' : ''), 'Highest', 1), tile(outs ? (t.runs / outs).toFixed(1) : '-', 'Average'),
+    tile(t.balls_faced ? (t.runs * 100 / t.balls_faced).toFixed(0) : '-', 'Strike rate'), tile(t.balls_faced, 'Balls'), tile(t.balls_faced ? Math.round((c.dots_faced || 0) * 100 / t.balls_faced) + '%' : '-', 'Dot balls'),
+    tile(t.fours, '4s'), tile(t.sixes, '6s'), tile(c.ducks || 0, 'Ducks'),
+    tile(c.thirties || 0, '30s'), tile(t.fifties, '50s'), tile(t.balls_faced ? ((t.fours * 4 + t.sixes * 6) * 100 / Math.max(1, t.runs)).toFixed(0) + '%' : '-', 'In boundaries')].join('');
+  else if (_pfSeg === 'bowl') grid = bb ? [
+    tile(c.bowl_inns || 0, 'Innings'), tile(formatOvers(bb), 'Overs'), tile(t.wickets, 'Wickets', 1),
+    tile(t.runs_conceded, 'Runs'), tile(c.best_bowl || '-', 'Best', 1), tile((t.runs_conceded * 6 / bb).toFixed(1), 'Economy'),
+    tile(t.wickets ? (t.runs_conceded / t.wickets).toFixed(1) : '-', 'Average'), tile(t.wickets ? (bb / t.wickets).toFixed(1) : '-', 'Balls / wkt'), tile(c.three_w || 0, '3+ wkts'),
+    tile(c.dots_bowled || 0, 'Dot balls'), tile(c.wides || 0, 'Wides'), tile(c.noballs || 0, 'No-balls'),
+    tile(c.maidens || 0, 'Maidens')].join('') : '<div class="pf-card" style="grid-column:1/-1;text-align:center;color:var(--text2)">Hasn’t bowled yet.</div>';
+  else grid = [tile(c.caught != null ? c.caught : t.catches, 'Catches', 1), tile(c.run_outs || 0, 'Run-outs', 1), tile(c.stumpings || 0, 'Stumpings')].join('');
+  const rec = c.played ? `<div class="pf-rec"><div><b>${c.played}</b>Played</div><div><b style="color:#16a34a">${c.won}</b>Won</div><div><b style="color:#dc2626">${c.lost}</b>Lost</div>${c.tied ? `<div><b>${c.tied}</b>Tied</div>` : ''}</div>` : '';
+  return `${_profileFormHTML(p)}<div style="height:12px"></div>${rec}
+    <div class="pf-seg">${[['bat', 'Batting'], ['bowl', 'Bowling'], ['field', 'Fielding']].map(([k, l]) => `<button class="${_pfSeg === k ? 'on' : ''}" onclick="_pfSeg='${k}';_pfShow('stats')">${l}</button>`).join('')}</div>
+    <div class="pf-grid">${grid}</div>
+    ${p.skills ? `<div class="pf-h">Skills</div>${renderSkillCards(p)}` : ''}`;
+}
+
+function _pfTeams(p) {
+  const E = _escHtml, ts = p.teams || [];
+  if (!ts.length) return p.matches.length ? '<div class="pf-card" style="text-align:center;color:var(--text2)">Teams show up after a finished match.</div>' : _pfEmpty(p);
+  return ts.map(t => `<div class="pf-card pf-team"><i style="background:${_pfTeamColor(t.name)}">${E(_pfInitials(t.name))}</i>
+    <div style="min-width:0;flex:1"><div class="pf-tn">${E(t.name)}</div><div class="pf-ts">Since ${E(_pfDate(t.first))}</div>
+    <div class="pf-tr">Played <b>${t.played}</b> · Won <b style="color:#16a34a">${t.won}</b> · Lost <b style="color:#dc2626">${t.lost}</b></div></div></div>`).join('');
+}
+
+function _pfDetails(p) {
+  const E = _escHtml, d = p.details || {};
+  const row = (l, v) => `<div class="pf-det"><span>${l}</span><b>${v ? E(v) : '–'}</b></div>`;
+  const locked = p.claimed && !_cardTokens()[p.name.toLowerCase().trim()] && localStorage.getItem('cricket_admin') !== 'true';
+  return `<div class="pf-card">
+      ${row('Playing role', d.role ? d.role.charAt(0).toUpperCase() + d.role.slice(1) : '')}
+      ${row('Batting', d.bat ? (d.bat === 'left' ? 'Left-hand bat' : 'Right-hand bat') : '')}
+      ${row('Bowling', d.bowl && d.bowl !== 'none' ? ({ fast: 'Fast', medium: 'Medium pace', spin: 'Spin' })[d.bowl] : d.bowl === 'none' ? 'Doesn’t bowl' : '')}
+      ${row('Shirt number', d.jersey != null ? '#' + d.jersey : '')}
+      ${row('First match', p.matches.length ? _pfDate(p.matches[p.matches.length - 1].date) : '')}
+    </div>
+    <div id="bc-prof-bets" style="text-align:center"></div>
+    <button class="pf-btn${locked ? '' : ' pri'}" onclick="openCardEditor('${_pfEnc(p.name)}')">${locked ? '\u{1F512} Card set by the player' : '✏️ Edit my player card'}</button>
+    <button class="pf-btn" onclick="shareProfileCard()">\u{1F4E4} Share ${_isMe(p.name) ? 'my' : 'this'} player card</button>`;
+}
+
+// the profile as a picture (with a link back to it) for WhatsApp / Instagram
+function _pfLoadImg(src) { return new Promise(r => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); }
+async function _profileCardBlob(p) {
+  const c = _cardCanvas(), ctx = c.getContext('2d'), t = p.totals, cr = p.career || {};
+  _cardBase(ctx, 'Player card');
+  const av = _avSrc(p.name, p.avatar), img = av.img ? await _pfLoadImg(av.img) : null;
+  const X0 = 72, Y0 = 210, S = 300;
+  ctx.save(); ctx.beginPath(); ctx.roundRect ? ctx.roundRect(X0, Y0, S, S, 60) : ctx.rect(X0, Y0, S, S); ctx.clip();
+  ctx.fillStyle = '#1f2937'; ctx.fillRect(X0, Y0, S, S);
+  if (img) { const k = Math.max(S / img.width, S / img.height), w = img.width * k, h = img.height * k; ctx.drawImage(img, X0 + (S - w) / 2, Y0 + (S - h) / 2, w, h); }
+  else { ctx.font = '170px -apple-system, Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(av.emoji || '\u{1F3CF}', X0 + S / 2, Y0 + S / 2 + 10); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; }
+  ctx.restore();
+  ctx.fillStyle = '#fff'; _fit(ctx, p.name, 600, 96, '900'); ctx.fillText(p.name, 410, 236);
+  ctx.fillStyle = '#bbf7d0'; const sub = [p.details ? _detailsLine(p.details) : '', (p.teams || [])[0] ? p.teams[0].name : ''].filter(Boolean).join(' · ');
+  if (sub) { _fit(ctx, sub, 600, 38, '700'); ctx.fillText(sub, 410, 360); }
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '600 34px -apple-system, Segoe UI, Roboto, sans-serif';
+  ctx.fillText(p.matches.length + (p.matches.length === 1 ? ' match' : ' matches') + (cr.played ? ' · won ' + cr.won : ''), 410, 430);
+  const stats = [[t.runs, 'RUNS'], [t.best_score + (cr.best_not_out ? '*' : ''), 'HIGHEST'], [t.balls_faced ? Math.round(t.runs * 100 / t.balls_faced) : '-', 'STRIKE RATE'],
+    [t.sixes, 'SIXES'], [t.wickets, 'WICKETS'], [cr.best_bowl || '-', 'BEST BOWLING']];
+  stats.forEach(([v, l], i) => { const x = 72 + (i % 3) * 320, y = 580 + Math.floor(i / 3) * 250;
+    ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, 296, 220, 28) : ctx.rect(x, y, 296, 220); ctx.fill();
+    ctx.fillStyle = i === 0 || i === 4 ? '#facc15' : '#fff'; ctx.font = '900 96px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(v), x + 148, y + 36);
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '700 28px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillText(l, x + 148, y + 158); ctx.textAlign = 'left'; });
+  ctx.fillStyle = '#4ade80'; ctx.font = '800 36px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillText('See the full profile → open the link', 72, 1110);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+async function shareProfileCard() {
+  const p = _pfData; if (!p) return;
+  const url = BC_APP_URL + '#profile/' + encodeURIComponent(p.name);
+  const text = '\u{1F3CF} ' + p.name + ' on Box Cricket — ' + p.totals.runs + ' runs, ' + p.totals.wickets + ' wickets\n' + url;
+  let blob = null; try { blob = await _profileCardBlob(p); } catch(e) {}
+  const file = blob && new File([blob], p.name.replace(/[^\w-]+/g, '_') + '-player-card.png', { type: 'image/png' });
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text }); return; } catch(e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.share) { try { await navigator.share({ text, url }); return; } catch(e) { if (e && e.name === 'AbortError') return; } }
+  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); }
+  try { await navigator.clipboard.writeText(url); showToast('Card saved and link copied — send it on WhatsApp'); } catch(e) { showToast('Card saved — send it on WhatsApp'); }
 }
 
 function renderSkillBar(icon, label, value, color) {
@@ -12311,6 +12415,14 @@ function _helpTab(tab) {
   <div style="position:absolute;bottom:0;left:0;right:0;background:var(--bg-card);border-radius:20px 20px 0 0;padding:12px 0 40px;box-shadow:0 -4px 30px rgba(0,0,0,0.15)">
     <div style="width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 16px"></div>
     <div style="padding:0 16px;display:flex;flex-direction:column;gap:2px">
+      <button id="bc-more-me" onclick="openMyProfile()" style="display:flex;align-items:center;gap:14px;padding:14px 12px;border:none;background:none;width:100%;text-align:left;cursor:pointer;border-radius:12px;touch-action:manipulation">
+        <span style="width:40px;height:40px;border-radius:12px;background:#16a34a;display:flex;align-items:center;justify-content:center;font-size:20px">👤</span>
+        <div><div style="font-weight:700;font-size:15px;color:var(--text)">My profile</div><div style="font-size:12px;color:var(--text2)">Your face, match details and stats</div></div>
+      </button>
+      <a id="bc-more-admin" href="admin.html" style="display:none;align-items:center;gap:14px;padding:14px 12px;text-decoration:none;border-radius:12px;touch-action:manipulation">
+        <span style="width:40px;height:40px;border-radius:12px;background:#475569;display:flex;align-items:center;justify-content:center;font-size:20px">🛠️</span>
+        <div><div style="font-weight:700;font-size:15px;color:var(--text)">Admin portal</div><div style="font-size:12px;color:var(--text2)">Matches, players, people and betting</div></div>
+      </a>
       <button onclick="document.getElementById('cb-more-sheet').style.display='none';showJoinMatchModal()" style="display:flex;align-items:center;gap:14px;padding:14px 12px;border:none;background:none;width:100%;text-align:left;cursor:pointer;border-radius:10px;touch-action:manipulation">
         <span style="width:40px;height:40px;border-radius:12px;background:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:20px">🏟</span>
         <div><div style="font-weight:700;font-size:15px;color:var(--text)">Join as co-scorer</div><div style="font-size:12px;color:var(--text2)">Enter the 4-digit code the scorer sent you</div></div>
@@ -12358,7 +12470,7 @@ if(window.speechSynthesis) {
     <svg viewBox="0 0 24 24" fill="currentColor" width="26" height="26"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
     <span style="font-size:13px;font-weight:600">Players</span>
   </button>
-  <button id="tab-more" onclick="_closeSheets();_setTab('tab-more');document.getElementById('cb-more-level').innerHTML=levelPicker('more');document.getElementById('cb-more-sheet').style.display='flex'" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:none;background:none;cursor:pointer;touch-action:manipulation;color:var(--text2);padding:0">
+  <button id="tab-more" onclick="_closeSheets();_setTab('tab-more');document.getElementById('cb-more-level').innerHTML=levelPicker('more');var _ad=document.getElementById('bc-more-admin');if(_ad)_ad.style.display=localStorage.getItem('cricket_admin')==='true'?'flex':'none';document.getElementById('cb-more-sheet').style.display='flex'" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:none;background:none;cursor:pointer;touch-action:manipulation;color:var(--text2);padding:0">
     <svg viewBox="0 0 24 24" fill="currentColor" width="26" height="26"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
     <span style="font-size:13px;font-weight:600">More</span>
   </button>

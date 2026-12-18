@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#10261a">
+<title>Box Cricket · Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+:root { --bg:#f3f5f1; --card:#fff; --text:#15201a; --text2:#4f5c54; --border:#d6ddd3; --brand:#1f7a40; --bar:#10261a; --red:#b3261e; --amber:#9a6700;
+  --score:'Barlow Condensed','Arial Narrow',sans-serif; }
+* { box-sizing:border-box; }
+html,body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 'Lexend',-apple-system,'Segoe UI',sans-serif; -webkit-text-size-adjust:100%; }
+button,input,select { font:inherit; }
+header { position:sticky; top:0; z-index:5; background:var(--bar); color:#fff; padding:calc(env(safe-area-inset-top) + 10px) 14px 0; }
+.hrow { display:flex; align-items:center; gap:10px; padding-bottom:8px; }
+.hrow h1 { font-size:17px; margin:0; flex:1; font-weight:600; }
+.hrow a, .hrow button { color:#cfe6d6; background:none; border:0; font-size:13px; text-decoration:none; padding:6px 4px; cursor:pointer; }
+nav { display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; margin:0 -14px; padding:0 10px; }
+nav::-webkit-scrollbar { display:none; }
+nav button { flex:none; background:none; border:0; color:#a9c4b2; padding:10px 12px 11px; font-size:14px; font-weight:500; border-bottom:3px solid transparent; cursor:pointer; }
+nav button.on { color:#fff; border-bottom-color:#5fd08a; }
+main { padding:14px 14px calc(env(safe-area-inset-bottom) + 40px); max-width:760px; margin:0 auto; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:12px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--text2); margin:0 0 10px; font-weight:600; }
+.tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.tile { background:var(--bg); border-radius:10px; padding:10px 8px; text-align:center; }
+.tile b { display:block; font:700 30px/1 var(--score); }
+.tile span { font-size:12px; color:var(--text2); }
+.row { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--border); }
+.row:first-of-type { border-top:0; }
+.grow { flex:1; min-width:0; }
+.t1 { font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+.t2 { font-size:12.5px; color:var(--text2); }
+.sc { font:700 19px/1.1 var(--score); }
+.pill { display:inline-block; font-size:11px; font-weight:600; padding:2px 7px; border-radius:20px; background:#e7efe9; color:var(--brand); vertical-align:1px; }
+.pill.live { background:#fde7e5; color:var(--red); } .pill.done { background:#eceee9; color:var(--text2); } .pill.warn { background:#fff3d6; color:var(--amber); }
+.btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.b { border:1px solid var(--border); background:#fff; color:var(--text); border-radius:9px; padding:8px 12px; font-size:13.5px; font-weight:500; cursor:pointer; min-height:38px; }
+.b.p { background:var(--brand); color:#fff; border-color:var(--brand); }
+.b.r { color:var(--red); border-color:#efc4c0; }
+.b:disabled { opacity:.5; }
+input[type=text], input[type=number], input[type=password], input[type=search], select { width:100%; padding:11px 12px; border:1px solid var(--border); border-radius:10px; background:#fff; font-size:16px; }
+.filters { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
+.filters .b.on { background:var(--bar); color:#fff; border-color:var(--bar); }
+.empty { color:var(--text2); font-size:14px; padding:6px 0; }
+.err { color:var(--red); font-size:14px; min-height:20px; margin-top:8px; }
+.note { font-size:12.5px; color:var(--text2); margin-top:8px; }
+.lock { background:#fde7e5; color:var(--red); border-color:#efc4c0; }
+.pos { color:var(--brand); font-weight:600; } .neg { color:var(--red); font-weight:600; }
+#toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 18px); transform:translateX(-50%); background:var(--bar); color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:20; max-width:90vw; }
+#toast.on { opacity:1; }
+#login { max-width:360px; margin:12vh auto 0; padding:0 18px; text-align:center; }
+#login h1 { font-size:22px; margin:0 0 4px; }
+#login input { text-align:center; font:700 28px var(--score); letter-spacing:.4em; margin:18px 0 10px; }
+/* sheet */
+#sheet { position:fixed; inset:0; background:rgba(10,20,14,.45); z-index:30; display:none; align-items:flex-end; justify-content:center; }
+#sheet.on { display:flex; }
+#sheet .in { background:#fff; width:100%; max-width:520px; border-radius:18px 18px 0 0; padding:18px 16px calc(env(safe-area-inset-bottom) + 16px); }
+#sheet h3 { margin:0 0 6px; font-size:17px; }
+#sheet label { display:block; font-size:13px; color:var(--text2); margin:12px 0 5px; }
+#sheet .btns { margin-top:16px; } #sheet .btns .b { flex:1; }
+.dup { background:#fff8e6; border:1px solid #f1dc9f; border-radius:10px; padding:10px; margin-bottom:8px; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <h1>Admin</h1>
+  <div class="t2">Box Cricket — enter the admin PIN</div>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••">
+  <button class="b p" id="pin-go" style="width:100%">Log in</button>
+  <div class="err" id="pin-err"></div>
+  <div class="note">5 wrong PINs lock the admin for an hour (then 2, 4, 8 … hours). A phone already logged in keeps working.</div>
+  <div class="note"><a href="./" style="color:var(--brand)">← Back to the app</a></div>
+</div>
+
+<div id="app" hidden>
+<header>
+  <div class="hrow"><h1>🏏 Admin</h1><a href="./">Open app</a><button id="logout">Log out</button></div>
+  <nav id="tabs">
+    <button data-t="overview" class="on">Overview</button><button data-t="matches">Matches</button><button data-t="players">Players</button>
+    <button data-t="people">People</button><button data-t="betting">Betting</button><button data-t="log">Log</button>
+  </nav>
+</header>
+<main id="main"></main>
+</div>
+
+<div id="sheet"><div class="in" id="sheet-in"></div></div>
+<div id="toast"></div>
+
+<script>
+const API = 'https://n8n.barandates.in/webhook/cricket';
+const TK = 'bc_admin_token';
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number(n || 0).toLocaleString('en-IN');
+const ov = b => Math.floor((b || 0) / 6) + '.' + ((b || 0) % 6);
+const when = t => { if (!t) return ''; const d = new Date(typeof t === 'number' ? t : /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(t) ? t.replace(' ', 'T') + ':00Z' : t);   // the server writes UTC as "YYYY-MM-DD HH:MM" if (isNaN(d)) return esc(t);
+  return d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }); };
+let token = localStorage.getItem(TK) || '';
+let tab = 'overview', cache = {};
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2600); }
+
+async function call(action, data = {}) {
+  const body = { action, ...data };
+  if (token && !body.admin_pin) body.admin_token = token;
+  let r;
+  try {
+    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    r = await res.json();
+  } catch (e) { return { error: 'No connection — try again' }; }
+  if (r && r.code === 'not_admin' && !body.admin_pin) { logout(true); return { error: 'Logged out' }; }
+  return r || { error: 'Empty answer' };
+}
+
+function logout(silent) { token = ''; localStorage.removeItem(TK); $('#app').hidden = true; $('#login').hidden = false; $('#pin').value = ''; if (silent) $('#pin-err').textContent = 'Please log in again.'; }
+
+async function login() {
+  const pin = $('#pin').value.trim(); if (!pin) return;
+  $('#pin-go').disabled = true; $('#pin-err').textContent = '';
+  const label = (/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer') + ' · ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const r = await call('admin_login', { admin_pin: pin, label });
+  $('#pin-go').disabled = false;
+  if (r.admin_token) { token = r.admin_token; localStorage.setItem(TK, token); start(); }
+  else { $('#pin-err').textContent = r.error || 'Wrong PIN'; $('#pin').value = ''; }
+}
+
+// ---------- sheet (forms + confirm) ----------
+function sheet(html) { $('#sheet-in').innerHTML = html; $('#sheet').classList.add('on'); }
+function closeSheet() { $('#sheet').classList.remove('on'); }
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+function ask(title, text, okLabel, danger) {
+  return new Promise(res => {
+    sheet(`<h3>${esc(title)}</h3><div class="t2">${text}</div><div class="btns"><button class="b" id="sh-no">Cancel</button><button class="b ${danger ? 'r' : 'p'}" id="sh-ok">${esc(okLabel)}</button></div>`);
+    $('#sh-no').onclick = () => { closeSheet(); res(false); }; $('#sh-ok').onclick = () => { closeSheet(); res(true); };
+  });
+}
+async function act(action, data, okMsg) {
+  const r = await call(action, data);
+  if (r.error) { toast(r.error); return null; }
+  if (okMsg) toast(okMsg); return r;
+}
+
+// ---------- tabs ----------
+const VIEWS = {};
+async function show(t) {
+  tab = t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  if (!cache[t]) $('#main').innerHTML = '<div class="empty">Loading…</div>';
+  else $('#main').innerHTML = cache[t];
+  const html = await VIEWS[t]();
+  if (tab === t && html != null) { cache[t] = html; $('#main').innerHTML = html; }
+  history.replaceState(null, '', '#' + t);
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); });
+const reload = () => { delete cache[tab]; show(tab); };
+
+// Overview
+VIEWS.overview = async () => {
+  const [o, s] = await Promise.all([call('admin_overview'), call('admin_sessions')]);
+  if (o.error) return `<div class="err">${esc(o.error)}</div>`;
+  const lockBox = o.admin.locked ? `<div class="card lock"><b>Admin PIN is locked</b> until ${when(o.admin.until)} after wrong PINs. Phones already logged in still work.</div>` : '';
+  const tries = (s.wrong_pins || []).slice(0, 5).map(x => `<div class="row"><div class="grow"><div class="t1">Wrong PIN</div><div class="t2">${when(x.t)} · ${x.action === 'admin_login' || x.action === 'verify_admin' ? 'at log in' : 'sent with ' + esc(x.action)}</div></div></div>`).join('');
+  return `${lockBox}
+  <div class="card"><h2>Matches</h2><div class="tiles">
+    <div class="tile"><b>${o.matches.live}</b><span>Live now</span></div><div class="tile"><b>${o.matches.today}</b><span>Today</span></div><div class="tile"><b>${o.matches.total}</b><span>All time</span></div></div></div>
+  <div class="card"><h2>People opening the app</h2><div class="tiles">
+    <div class="tile"><b>${o.people.today}</b><span>Today</span></div><div class="tile"><b>${o.people.week}</b><span>7 days</span></div><div class="tile"><b>${o.people.month}</b><span>30 days</span></div></div>
+    <div class="note">${num(o.people.signed_up)} signed up in total</div></div>
+  <div class="card"><h2>Betting</h2><div class="tiles">
+    <div class="tile"><b>${o.betting.players}</b><span>Players</span></div><div class="tile"><b>${o.betting.open}</b><span>Open bets</span></div><div class="tile"><b>${num(o.betting.bets)}</b><span>All bets</span></div></div></div>
+  <div class="card"><h2>Admin phones (${(s.sessions || []).length})</h2>
+    ${(s.sessions || []).map(x => `<div class="row"><div class="grow"><div class="t1">${esc(x.label)} ${x.current ? '<span class="pill">This phone</span>' : ''}</div><div class="t2">Logged in ${when(x.t)}</div></div></div>`).join('') || '<div class="empty">None</div>'}
+    <div class="btns"><button class="b r" onclick="logoutAll()">Log out every phone</button></div>
+    <div class="note">Wrong PINs in the last 24 hours: <b>${o.admin.wrong_pins_24h}</b></div>
+    ${tries ? `<div style="margin-top:6px">${tries}</div>` : ''}</div>`;
+};
+async function logoutAll() {
+  if (!await ask('Log out every phone?', 'Every admin phone, this one included, will need the PIN again.', 'Log out all', true)) return;
+  await act('admin_logout_all', {}); logout();
+}
+
+// Matches
+let mFilter = 'live';
+VIEWS.matches = async () => {
+  const r = await call('admin_matches'); if (r.error) return `<div class="err">${esc(r.error)}</div>`;
+  cache._matches = r.matches;
+  const list = r.matches.filter(m => mFilter === 'all' || (mFilter === 'live' ? m.status === 'live' : m.status === 'completed'));
+  const f = (k, l) => `<button class="b ${mFilter === k ? 'on' : ''}" onclick="mFilter='${k}';reload()">${l}</button>`;
+  const rows = list.slice(0, 80).map(m => {
+    const pill = m.status === 'live' ? '<span class="pill live">LIVE</span>' : m.status === 'completed' ? '<span class="pill done">Done</span>' : `<span class="pill warn">${esc(m.status || 'new')}</span>`;
+    const sc = m.inn.filter(i => i.n === 1 || i.balls || i.runs).map(i => `${esc(i.team)} <span class="sc">${i.runs}/${i.wkts}</span> <span class="t2">(${ov(i.balls)})</span>`).join(' · ') || '<span class="t2">Not started</span>';
+    const id = esc(m.id);
+    return `<div class="row" style="display:block"><div class="t1">${esc(m.a)} v ${esc(m.b)} ${pill} ${m.paused ? '<span class="pill warn">Bets paused</span>' : ''}</div>
+      <div style="margin:3px 0">${sc}</div>
+      <div class="t2">${when(m.created_at)} · ${m.overs} overs${m.winner ? ' · Won: ' + esc(m.winner) : ''}${m.bets ? ` · ${m.bets} bet${m.bets > 1 ? 's' : ''}${m.open_bets ? ` (${m.open_bets} open)` : ''}` : ''}</div>
+      <div class="btns"><a class="b" href="./#live/${id}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Open</a>
+        ${m.bets ? `<button class="b" onclick="betsFor('${id}')">Bets</button>` : ''}
+        ${m.status !== 'completed' ? `<button class="b" onclick="pauseBets('${id}',${!m.paused})">${m.paused ? 'Resume bets' : 'Pause bets'}</button><button class="b" onclick="endMatch('${id}')">End match</button>` : `<button class="b" onclick="endMatch('${id}')">Change result</button>`}
+        <button class="b r" onclick="delMatch('${id}')">Delete</button></div></div>`;
+  }).join('');
+  const bin = r.trash.length ? `<div class="card"><h2>Deleted (kept 7 days)</h2>${r.trash.map(t => `<div class="row"><div class="grow"><div class="t1">${esc(t.a)} v ${esc(t.b)}</div><div class="t2">Deleted ${when(t.t)}</div></div><button class="b" onclick="restore('${esc(t.id)}')">Put back</button></div>`).join('')}</div>` : '';
+  const live = r.matches.filter(m => m.status === 'live').length;
+  return `<div class="filters">${f('live', 'Live (' + live + ')')}${f('completed', 'Finished')}${f('all', 'All (' + r.matches.length + ')')}</div>
+    <div class="card">${rows || '<div class="empty">No matches here.</div>'}</div>
+    ${live ? `<div class="btns" style="margin-bottom:12px"><button class="b r" onclick="closeAllLive()">End every live match (${live})</button></div>` : ''}${bin}`;
+};
+async function pauseBets(id, p) { if (await act('set_bets_paused', { match_id: id, paused: p }, p ? 'Bets paused' : 'Bets open again')) reload(); }
+function endMatch(id) {
+  const m = (cache._matches || []).find(x => x.id === id); if (!m) return;
+  sheet(`<h3>${esc(m.a)} v ${esc(m.b)}</h3><div class="t2">Pick the result. "Work it out" uses the scores.</div>
+    <label>Result</label><select id="em-w"><option value="">Work it out from the scores</option><option>${esc(m.a)}</option><option>${esc(m.b)}</option><option>Tie</option><option>Match Abandoned</option></select>
+    <div class="btns"><button class="b" onclick="closeSheet()">Cancel</button><button class="b p" id="em-go">Save</button></div>`);
+  $('#em-go').onclick = async () => { const w = $('#em-w').value; closeSheet(); const r = await act('admin_end_match', { match_id: id, winner: w }); if (r) { toast('Result: ' + r.winner); reload(); } };
+}
+async function delMatch(id) {
+  const m = (cache._matches || []).find(x => x.id === id);
+  if (!await ask('Delete this match?', `${esc(m ? m.a + ' v ' + m.b : id)}${m && m.bets ? `<br><b>${m.bets} bets</b> on it will be cancelled.` : ''}<br>You can put it back from "Deleted" for 7 days.`, 'Delete', true)) return;
+  if (await act('delete_match', { match_id: id }, 'Deleted')) reload();
+}
+async function restore(id) { if (await act('admin_restore_match', { match_id: id }, 'Match put back')) reload(); }
+async function closeAllLive() {
+  if (!await ask('End every live match?', 'Every match still showing LIVE will be marked finished.', 'End all', true)) return;
+  const r = await act('admin_close_all_live', {}); if (r) { toast('Ended ' + (r.closed != null ? r.closed : '') + ' matches'); reload(); }
+}
+function betsFor(id) { bFilter = id; show('betting'); }
+
+// Players
+let pq = '';
+VIEWS.players = async () => {
+  const r = await call('admin_players'); if (r.error) return `<div class="err">${esc(r.error)}</div>`;
+  cache._players = r.players;
+  const dups = r.duplicates.slice(0, 20).map(g => `<div class="dup"><div class="t1">${g.map(esc).join(' · ')}</div><div class="t2">Same person typed differently?</div>
+    <div class="btns">${g.map(n => `<button class="b" onclick="merge(${esc(JSON.stringify(g))},${esc(JSON.stringify(n))})">Keep “${esc(n)}”</button>`).join('')}</div></div>`).join('');
+  return `${dups ? `<div class="card"><h2>Possible duplicates (${r.duplicates.length})</h2>${dups}</div>` : ''}
+    <div class="card"><h2>All players (${r.players.length})</h2>
+    <input type="search" placeholder="Search a name" value="${esc(pq)}" oninput="pq=this.value;drawPlayers()">
+    <div id="plist"></div></div>`;
+};
+function drawPlayers() {
+  const el = $('#plist'); if (!el) return;
+  const q = pq.toLowerCase().trim(), list = (cache._players || []).filter(p => !q || p.name.toLowerCase().includes(q)).slice(0, 100);
+  el.innerHTML = list.map(p => `<div class="row"><div class="grow"><div class="t1">${esc(p.name)} ${p.claimed ? '<span class="pill">Claimed</span>' : ''}</div>
+    <div class="t2">${p.matches} match${p.matches === 1 ? '' : 'es'} · ${num(p.runs)} runs · ${p.wickets} wkt${p.wickets === 1 ? '' : 's'}</div></div>
+    <button class="b" onclick="renameP(${esc(JSON.stringify(p.name))})">Fix name</button></div>`).join('') || '<div class="empty">No one by that name.</div>';
+}
+async function merge(group, keep) {
+  const others = group.filter(n => n !== keep);
+  if (!await ask('Join these into one player?', `${others.map(n => '“' + esc(n) + '”').join(', ')} becomes <b>“${esc(keep)}”</b> in every match. Runs and wickets add up under one name.`, 'Join')) return;
+  for (const n of others) { const r = await act('admin_merge_players', { from: n, to: keep }); if (!r) return; }
+  toast('Joined'); reload();
+}
+function renameP(name) {
+  const p = (cache._players || []).find(x => x.name === name) || {};
+  sheet(`<h3>Fix “${esc(name)}”</h3><div class="t2">Changes the name in all ${p.matches || ''} matches. Typing an existing player's name joins them into one.</div>
+    <label>New name</label><input type="text" id="rn-new" maxlength="30" value="${esc(name)}">
+    ${p.claimed ? `<div class="note">This card is claimed by someone's phone. <a href="#" id="rn-reset" style="color:var(--red)">Reset the card</a> (photo, details, owner).</div>` : ''}
+    <div class="err" id="rn-err"></div>
+    <div class="btns"><button class="b" onclick="closeSheet()">Cancel</button><button class="b p" id="rn-go">Save</button></div>`);
+  if ($('#rn-reset')) $('#rn-reset').onclick = async e => { e.preventDefault(); closeSheet(); if (await ask('Reset this card?', 'Removes the photo, details and owner of “' + esc(name) + '”. Scores stay.', 'Reset', true)) { if (await act('admin_reset_card', { player_name: name }, 'Card reset')) reload(); } };
+  $('#rn-go').onclick = async () => {
+    const to = $('#rn-new').value.trim(); if (!to || to === name) return closeSheet();
+    const r = await call('admin_merge_players', { from: name, to });
+    if (r.error) { $('#rn-err').textContent = r.error; return; }
+    closeSheet(); toast('Fixed in ' + r.matches + ' matches'); reload();
+  };
+}
+
+// People
+let uq = '';
+VIEWS.people = async () => {
+  const [v, u] = await Promise.all([call('get_visitors'), call('list_users')]);
+  if (u.error) return `<div class="err">${esc(u.error)}</div>`;
+  cache._users = (u.users || []).slice().reverse();
+  const p = v.people || {};
+  const days = (p.per_day || []).slice(-14);
+  const max = Math.max(1, ...days.map(d => d.people || 0));
+  const bars = days.length ? `<div style="display:flex;align-items:flex-end;gap:4px;height:80px;margin-top:12px">${days.map(d => `<div title="${esc(d.day)}: ${d.people}" style="flex:1;background:var(--brand);opacity:.85;border-radius:3px 3px 0 0;height:${Math.max(3, Math.round((d.people || 0) / max * 76))}px"></div>`).join('')}</div>
+    <div class="t2" style="display:flex;justify-content:space-between;margin-top:4px"><span>${esc(days[0].day)}</span><span>today</span></div>` : '';
+  const kinds = Object.entries((p.month || {}).kinds || {}).map(([k, n]) => `${esc(k)} ${n}`).join(' · ');
+  return `<div class="card"><h2>People opening the app</h2><div class="tiles">
+    <div class="tile"><b>${p.today || 0}</b><span>Today</span></div><div class="tile"><b>${p.week || 0}</b><span>7 days</span></div><div class="tile"><b>${(p.month || {}).people || 0}</b><span>30 days</span></div></div>
+    ${bars}<div class="note">${kinds ? kinds + ' · ' : ''}one phone counts once a day${p.counting_since ? ' · counting since ' + esc(p.counting_since) : ''}</div></div>
+    <div class="card"><h2>Signed up (${cache._users.length})</h2>
+    <input type="search" placeholder="Search name or phone" value="${esc(uq)}" oninput="uq=this.value;drawUsers()"><div id="ulist"></div></div>`;
+};
+function drawUsers() {
+  const el = $('#ulist'); if (!el) return;
+  const q = uq.toLowerCase().trim(), list = (cache._users || []).filter(u => !q || String(u.name || '').toLowerCase().includes(q) || String(u.phone || '').includes(q)).slice(0, 150);
+  el.innerHTML = list.map(u => `<div class="row"><div class="grow"><div class="t1">${esc(u.name || '—')}</div>
+    <div class="t2">${u.phone ? `<a href="tel:${esc(u.phone)}" style="color:var(--brand)">${esc(u.phone)}</a> · ` : ''}${when(u.registeredAt)}${u.source && u.source !== 'direct' ? ' · via ' + esc(u.source) : ''}${u.device ? ' · ' + esc(u.device) : ''}</div></div></div>`).join('') || '<div class="empty">No one found.</div>';
+}
+
+// Betting
+let bFilter = '';
+VIEWS.betting = async () => {
+  const r = await call('admin_bets', bFilter ? { match_id: bFilter } : {}); if (r.error) return `<div class="err">${esc(r.error)}</div>`;
+  cache._bettors = r.people;
+  const m = bFilter && (cache._matches || []).find(x => x.id === bFilter);
+  const people = r.people.map(p => `<div class="row"><div class="grow"><div class="t1">${esc(p.name)}</div>
+    <div class="t2">${p.bets} bet${p.bets === 1 ? '' : 's'} · won ${p.won} · lost ${p.lost}${p.open ? ' · ' + p.open + ' open' : ''}${p.adjusted ? ` · <span class="${p.adjusted > 0 ? 'pos' : 'neg'}">${p.adjusted > 0 ? '+' : ''}${num(p.adjusted)} by admin</span>` : ''}</div></div>
+    <div class="sc">${num(p.points)}</div><button class="b" onclick="adjust(${esc(JSON.stringify(p.name))})">±</button></div>`).join('');
+  const st = s => s === 'won' ? '<span class="pill">Won</span>' : s === 'lost' ? '<span class="pill live">Lost</span>' : s === 'void' ? '<span class="pill done">Void</span>' : '<span class="pill warn">Open</span>';
+  const bets = r.bets.slice(0, 120).map(b => `<div class="row"><div class="grow"><div class="t1">${esc(b.user)} · ${esc(b.type === 'next_ball' ? 'Ball' : b.type === 'match_winner' ? 'Winner' : b.type)} ${esc(b.prediction)}${b.line != null ? ' ' + esc(b.line) : ''} ${st(b.status)}</div>
+    <div class="t2">${num(b.amount)} pts · ${b.side === 'khai' ? 'NO' : 'YES'} @ ${esc(b.bhav)} · ${when(b.t)}${b.voided && b.voided.note ? ' · ' + esc(b.voided.note) : ''}</div></div>
+    ${b.voided ? `<button class="b" onclick="voidBet('${esc(b.match_id)}','${esc(b.id)}',true)">Undo</button>` : `<button class="b r" onclick="voidBet('${esc(b.match_id)}','${esc(b.id)}')">Void</button>`}</div>`).join('');
+  return `<div class="card"><h2>Points table</h2>${people || '<div class="empty">No one has bet yet.</div>'}</div>
+    <div class="card"><h2>Bets ${m ? '— ' + esc(m.a) + ' v ' + esc(m.b) : bFilter ? '— one match' : '(latest)'}</h2>
+    ${bFilter ? `<div class="btns" style="margin:0 0 6px"><button class="b" onclick="bFilter='';reload()">Show all matches</button></div>` : ''}
+    ${bets || '<div class="empty">No bets.</div>'}
+    <div class="note">Void = the bet never happened; the points go back. Use it for a wrong ball, a mistake or a stuck market.</div></div>`;
+};
+function adjust(name) {
+  sheet(`<h3>Points for ${esc(name)}</h3><div class="t2">Give with a plus number, take with a minus (e.g. 500 or -200).</div>
+    <label>Points</label><input type="number" id="ad-n" inputmode="numeric" placeholder="500">
+    <label>Why (they don't see this)</label><input type="text" id="ad-why" maxlength="80" placeholder="Prize for top scorer">
+    <div class="err" id="ad-err"></div>
+    <div class="btns"><button class="b" onclick="closeSheet()">Cancel</button><button class="b p" id="ad-go">Save</button></div>`);
+  $('#ad-go').onclick = async () => {
+    const d = Math.round(Number($('#ad-n').value)); if (!d) { $('#ad-err').textContent = 'Type a number'; return; }
+    const r = await call('admin_adjust_points', { name, delta: d, note: $('#ad-why').value });
+    if (r.error) { $('#ad-err').textContent = r.error; return; }
+    closeSheet(); toast(name + ' now has ' + num(r.points)); reload();
+  };
+}
+async function voidBet(mid, id, undo) {
+  if (!undo && !await ask('Void this bet?', 'The bet is cancelled and the points go back, whatever happened on the ball.', 'Void', true)) return;
+  if (await act('admin_void_bet', { match_id: mid, bet_id: id, undo: !!undo }, undo ? 'Bet is back' : 'Voided')) reload();
+}
+
+// Log
+const LOG_NAMES = { admin_merge_players: 'Joined / renamed player', admin_reset_card: 'Reset player card', admin_void_bet: 'Voided bet', admin_adjust_points: 'Changed points', admin_end_match: 'Ended match',
+  admin_restore_match: 'Put back match', admin_close_all_live: 'Ended all live', admin_set_result: 'Set result', admin_fix: 'Fixed match', delete_match: 'Deleted match', set_bets_paused: 'Bets paused / opened',
+  rename_player: 'Renamed player', replace_player: 'Moved balls to a player', admin_logout_all: 'Logged out all phones', admin_login: 'Logged in' };
+VIEWS.log = async () => {
+  const r = await call('admin_log'); if (r.error) return `<div class="err">${esc(r.error)}</div>`;
+  const what = w => Object.entries(w || {}).filter(([k]) => k !== 'match_id' && k !== 'bet_id').map(([k, v]) => `${esc(k.replace('_', ' '))}: ${esc(typeof v === 'object' ? JSON.stringify(v) : v)}`).join(' · ');
+  return `<div class="card"><h2>Admin changes</h2>${r.log.map(x => `<div class="row"><div class="grow"><div class="t1">${esc(LOG_NAMES[x.action] || x.action)}${x.what && x.what.undo ? ' (undo)' : ''}</div>
+    <div class="t2">${when(x.t)} · ${esc(x.by)}${what(x.what) ? ' · ' + what(x.what) : ''}</div></div></div>`).join('') || '<div class="empty">Nothing yet.</div>'}</div>`;
+};
+
+// ---------- start ----------
+$('#pin-go').onclick = login;
+$('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+$('#logout').onclick = async () => { await call('admin_logout'); logout(); };
+function start() {
+  $('#login').hidden = true; $('#app').hidden = false;
+  const h = location.hash.slice(1); show(VIEWS[h] ? h : 'overview');
+  // the list draws need their data first
+  new MutationObserver(() => { drawPlayers(); drawUsers(); }).observe($('#main'), { childList: true });
+}
+if (token) start(); else { $('#login').hidden = false; setTimeout(() => $('#pin').focus(), 50); }
+</script>
+</body>
+</html>
