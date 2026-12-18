@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1220">
+<title>Third umpire · Box Cricket</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b1220;color:#e5e7eb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:none;background:none;cursor:pointer;touch-action:manipulation}
+.scr{position:fixed;inset:0;display:none;flex-direction:column}
+.scr.on{display:flex}
+.top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:#0b1220;z-index:5}
+.top h1{font-size:17px;font-weight:800;flex:1}
+.back{width:38px;height:38px;border-radius:12px;background:#1f2937;font-size:18px}
+/* start */
+#s-start .body{flex:1;overflow:auto;padding:8px 18px 30px;display:flex;flex-direction:column;gap:14px}
+.big{display:flex;align-items:center;gap:14px;padding:18px;border-radius:18px;background:#111a2e;border:1px solid #1f2a44;text-align:left;width:100%}
+.big .ic{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:26px;flex:none}
+.big b{display:block;font-size:17px}
+.big small{display:block;color:#94a3b8;font-size:13px;margin-top:3px;line-height:1.35}
+.tips{background:#0f172a;border-radius:14px;padding:14px 16px;font-size:13px;color:#cbd5e1;line-height:1.55}
+.tips h3{font-size:13px;color:#fbbf24;margin-bottom:6px;letter-spacing:.04em;text-transform:uppercase}
+.tips li{margin-left:18px}
+/* stage */
+.stage{position:relative;flex:1;overflow:hidden;background:#000;touch-action:none}
+.zoomer{position:absolute;inset:0;transform-origin:0 0}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.rec{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.55);padding:6px 12px;border-radius:20px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px;z-index:3}
+.rec i{width:10px;height:10px;border-radius:50%;background:#ef4444;animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.25}}
+.badge{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:20px;font-size:12px;font-weight:700;z-index:3}
+.bar{background:#0b1220;padding:10px 12px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:8px;align-items:center}
+.btn{flex:1;height:48px;border-radius:14px;background:#1f2937;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn.pri{background:#2563eb}
+.btn.sm{flex:none;height:40px;padding:0 12px;font-size:13px;border-radius:12px}
+.btn.on{background:#fbbf24;color:#111}
+.chips{display:flex;gap:6px}
+.chip{height:34px;padding:0 12px;border-radius:17px;background:#1f2937;font-size:13px;font-weight:700}
+.chip.on{background:#e5e7eb;color:#111}
+input[type=range]{flex:1;accent-color:#fbbf24;height:30px}
+.time{font-size:12px;color:#94a3b8;font-variant-numeric:tabular-nums;min-width:74px;text-align:right}
+.dec{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}
+.dec button{height:46px;border-radius:12px;font-weight:800;font-size:13px;letter-spacing:.02em}
+.d-out{background:#b91c1c}.d-not{background:#15803d}.d-wd{background:#b45309}.d-nb{background:#7c2d12}
+.hint{font-size:12px;color:#94a3b8;text-align:center}
+/* decision reveal */
+#reveal{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:#05080f}
+#reveal.on{display:flex}
+#reveal .wait{font-size:15px;letter-spacing:.3em;color:#94a3b8;text-transform:uppercase}
+#reveal .dots i{display:inline-block;width:12px;height:12px;margin:0 6px;border-radius:50%;background:#fbbf24;animation:dp 0.9s infinite}
+#reveal .dots i:nth-child(2){animation-delay:.15s}#reveal .dots i:nth-child(3){animation-delay:.3s}
+@keyframes dp{0%,100%{transform:scale(.5);opacity:.4}50%{transform:scale(1.2);opacity:1}}
+#reveal .word{font-size:min(22vw,120px);font-weight:900;letter-spacing:-.02em;line-height:.95;text-align:center;transform:scale(.4);opacity:0;transition:transform .35s cubic-bezier(.2,1.6,.4,1),opacity .2s}
+#reveal .word.go{transform:scale(1);opacity:1}
+#reveal .sub{font-size:15px;color:#cbd5e1;min-height:20px}
+#reveal .close{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom));left:20px;right:20px}
+.toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:#111827;border:1px solid #374151;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;display:none;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+
+<section id="s-start" class="scr on">
+  <div class="top"><button class="back" onclick="location.href='./'" aria-label="Back to the app">‹</button><h1>Third umpire</h1></div>
+  <div class="body">
+    <button class="big" id="go-live" onclick="startLive()">
+      <span class="ic" style="background:#dc2626">📹</span>
+      <span><b>Record the match</b><small>The camera keeps the last few seconds. After a close call, tap Review and watch it slowly.</small></span>
+    </button>
+    <button class="big" id="go-file" onclick="document.getElementById('file').click()">
+      <span class="ic" style="background:#2563eb">🎞️</span>
+      <span><b>Check a video</b><small>Pick a clip from your phone. A slow-motion video from the phone camera works best.</small></span>
+    </button>
+    <input type="file" id="file" accept="video/*" hidden onchange="openFile(this.files[0]);this.value=''">
+    <div class="tips">
+      <h3>Where to put the phone</h3>
+      <ul>
+        <li><b>Run-outs, stumpings:</b> side-on, in line with the crease.</li>
+        <li><b>Wides:</b> behind the bowler, looking down the pitch.</li>
+        <li><b>No-balls:</b> side-on at the bowler's end, front foot in view.</li>
+        <li>Keep it still: a tripod, or lean it on a bag.</li>
+        <li>Draw the crease and wide lines once with <b>Lines</b>. They stay for the next ball while the phone doesn't move.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="s-live" class="scr">
+  <div class="top"><button class="back" onclick="stopLive();show('s-start')" aria-label="Stop recording">‹</button><h1>Recording</h1><button class="btn sm" id="lv-lines" onclick="toggleEdit()">✏️ Lines</button></div>
+  <div class="stage" id="lv-stage">
+    <div class="zoomer"><video id="lv-video" playsinline muted autoplay></video><canvas id="lv-canvas"></canvas></div>
+    <div class="rec"><i></i><span id="lv-keep">Keeping the last 10 s</span></div>
+  </div>
+  <div class="bar">
+    <button class="btn pri" id="lv-review" style="height:58px;font-size:17px" onclick="reviewLast()">⏪ Review last ball</button>
+    <div class="hint" id="lv-hint">Tap Review straight after the ball.</div>
+  </div>
+</section>
+
+<section id="s-rev" class="scr">
+  <div class="top"><button class="back" id="rv-back" onclick="leaveReview()" aria-label="Back">‹</button><h1 id="rv-title">Replay</h1>
+    <button class="btn sm" id="rv-lines" onclick="toggleEdit()">✏️ Lines</button>
+    <button class="btn sm" id="rv-snap" onclick="snapshot()" aria-label="Save this frame">📸</button></div>
+  <div class="stage" id="rv-stage">
+    <div class="zoomer" id="rv-zoomer"><video id="rv-video" playsinline muted preload="auto"></video><canvas id="rv-canvas"></canvas></div>
+    <div class="badge" id="rv-badge">1×</div>
+  </div>
+  <div class="bar">
+    <div class="row"><input type="range" id="rv-seek" min="0" max="1000" value="0" aria-label="Position"><span class="time" id="rv-time">0.00 s</span></div>
+    <div class="row">
+      <button class="btn sm" id="rv-prev" onclick="step(-1)" aria-label="One frame back">◀ frame</button>
+      <button class="btn" id="rv-play" onclick="togglePlay()">▶ Play</button>
+      <button class="btn sm" id="rv-next" onclick="step(1)" aria-label="One frame forward">frame ▶</button>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <div class="chips" id="rv-speed">
+        <button class="chip" data-r="1">1×</button><button class="chip on" data-r="0.5">½×</button><button class="chip" data-r="0.25">¼×</button><button class="chip" data-r="0.1">⅒×</button>
+      </div>
+      <button class="chip" id="rv-zoom" onclick="cycleZoom()">🔍 1×</button>
+    </div>
+    <div class="dec">
+      <button class="d-out" onclick="decide('out')">OUT</button>
+      <button class="d-not" onclick="decide('not')">NOT OUT</button>
+      <button class="d-wd" onclick="decide('wide')">WIDE</button>
+      <button class="d-nb" onclick="decide('nb')">NO BALL</button>
+    </div>
+  </div>
+</section>
+
+<div id="reveal" onclick="">
+  <div class="wait" id="rvl-wait">Decision</div>
+  <div class="dots" id="rvl-dots"><i></i><i></i><i></i></div>
+  <div class="word" id="rvl-word"></div>
+  <div class="sub" id="rvl-sub"></div>
+  <div class="close row"><button class="btn" onclick="closeReveal(false)">Watch again</button><button class="btn pri" id="rvl-next" onclick="closeReveal(true)">Next ball</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LKEY = 'bc_ump_lines';
+const DEF_LINES = { crease: [[0.30, 0.62], [0.70, 0.62]], wideL: [[0.36, 0.30], [0.30, 0.90]], wideR: [[0.64, 0.30], [0.70, 0.90]] };
+let LINES = (() => { try { const s = JSON.parse(localStorage.getItem(LKEY)); if (s && s.crease && s.wideL && s.wideR) return s; } catch (e) {} return JSON.parse(JSON.stringify(DEF_LINES)); })();
+let editing = false, mode = '', zoom = 1, pan = [0, 0], drag = null, clipURL = '', fps = 30;
+const SEG = 12000;                         // each recorder restarts every 12 s; two run half a cycle apart
+let stream = null, recs = [], stopping = false;
+
+function toast(t, ms) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => e.style.display = 'none', ms || 2600); }
+function show(id) { document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === id)); setTimeout(redraw, 30); }
+function cur() { return mode === 'live' && $('s-live').classList.contains('on') ? ['lv-video', 'lv-canvas', 'lv-stage'] : ['rv-video', 'rv-canvas', 'rv-stage']; }
+
+/* ---------- lines ---------- */
+function box(v, c) {                       // where the picture sits inside the canvas (object-fit: contain)
+  const cw = c.clientWidth, ch = c.clientHeight, vw = v.videoWidth || cw, vh = v.videoHeight || ch;
+  const s = Math.min(cw / vw, ch / vh), w = vw * s, h = vh * s; return { x: (cw - w) / 2, y: (ch - h) / 2, w, h };
+}
+function redraw() {
+  const [vi, ci] = cur(), v = $(vi), c = $(ci); if (!c.clientWidth) return;
+  const d = window.devicePixelRatio || 1; c.width = c.clientWidth * d; c.height = c.clientHeight * d;
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, c.clientWidth, c.clientHeight);
+  drawLines(g, box(v, c), editing, 1 / zoom);
+}
+function drawLines(g, b, handles, k) {
+  const P = p => [b.x + p[0] * b.w, b.y + p[1] * b.h];
+  const line = (pts, col, dash, label) => {
+    const [a, z] = pts.map(P); g.save(); g.lineCap = 'round';
+    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 6 * k; g.setLineDash(dash.map(x => x * k)); g.beginPath(); g.moveTo(...a); g.lineTo(...z); g.stroke();
+    g.strokeStyle = col; g.lineWidth = 3 * k; g.beginPath(); g.moveTo(...a); g.lineTo(...z); g.stroke(); g.setLineDash([]);
+    g.font = `800 ${12 * k}px -apple-system,sans-serif`; g.fillStyle = col; g.fillText(label, z[0] + 6 * k, z[1] - 6 * k);
+    if (handles) for (const p of [a, z]) { g.beginPath(); g.arc(p[0], p[1], 13 * k, 0, 7); g.fillStyle = 'rgba(255,255,255,.25)'; g.fill(); g.lineWidth = 2 * k; g.strokeStyle = col; g.stroke(); }
+    g.restore();
+  };
+  line(LINES.wideL, '#facc15', [10, 8], 'WIDE'); line(LINES.wideR, '#facc15', [10, 8], 'WIDE'); line(LINES.crease, '#22d3ee', [], 'CREASE');
+}
+function toggleEdit() {
+  editing = !editing; ['lv-lines', 'rv-lines'].forEach(i => { $(i).classList.toggle('on', editing); $(i).textContent = editing ? '✓ Done' : '✏️ Lines'; });
+  if (editing) toast('Drag the round ends onto the crease and the wide marks'); else { localStorage.setItem(LKEY, JSON.stringify(LINES)); toast('Lines saved for the next ball'); }
+  redraw();
+}
+function local(e, c) { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; }
+function bindStage(stageId, canvasId, videoId) {
+  const c = $(canvasId), st = $(stageId);
+  st.addEventListener('pointerdown', e => {
+    const v = $(videoId), b = box(v, c), p = local(e, c);
+    if (editing) { let best = null, bd = 34 / zoom;
+      for (const k of ['crease', 'wideL', 'wideR']) LINES[k].forEach((q, i) => { const dd = Math.hypot(b.x + q[0] * b.w - p[0], b.y + q[1] * b.h - p[1]); if (dd < bd) { bd = dd; best = { k, i }; } });
+      if (best) { drag = { ...best, b, c }; st.setPointerCapture(e.pointerId); } return; }
+    if (zoom > 1) { drag = { pan: true, x: e.clientX, y: e.clientY, p0: pan.slice() }; st.setPointerCapture(e.pointerId); }
+  });
+  st.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (drag.pan) { pan = [drag.p0[0] + e.clientX - drag.x, drag.p0[1] + e.clientY - drag.y]; applyZoom(); return; }
+    const p = local(e, drag.c), b = drag.b;
+    LINES[drag.k][drag.i] = [Math.min(1, Math.max(0, (p[0] - b.x) / b.w)), Math.min(1, Math.max(0, (p[1] - b.y) / b.h))]; redraw();
+  });
+  const end = () => { drag = null; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+}
+function applyZoom() {
+  const st = $('rv-stage'), W = st.clientWidth, H = st.clientHeight;
+  pan[0] = Math.min(0, Math.max(W - W * zoom, pan[0])); pan[1] = Math.min(0, Math.max(H - H * zoom, pan[1]));
+  $('rv-zoomer').style.transform = `translate(${pan[0]}px,${pan[1]}px) scale(${zoom})`;
+}
+function cycleZoom() {
+  const st = $('rv-stage'), W = st.clientWidth, H = st.clientHeight, old = zoom; zoom = zoom >= 3 ? 1 : zoom + 1;
+  const cx = (W / 2 - pan[0]) / old, cy = (H / 2 - pan[1]) / old; pan = [W / 2 - cx * zoom, H / 2 - cy * zoom];   // keep the middle where it was
+  applyZoom(); $('rv-zoom').textContent = '🔍 ' + zoom + '×'; if (zoom > 1) toast('Drag to move around'); redraw();
+}
+
+/* ---------- live camera: always keeps the last 6–12 seconds ---------- */
+function pickMime() { for (const t of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']) if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) return t; return ''; }
+async function startLive() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('This phone cannot record here. Use "Check a video" instead.', 4000); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+  } catch (e) { toast('Camera not allowed. Allow the camera in settings, or use "Check a video".', 4500); return; }
+  mode = 'live'; $('lv-video').srcObject = stream; $('lv-video').play().catch(() => {});
+  $('lv-video').onloadedmetadata = redraw; show('s-live'); startRecs();
+}
+function newRec(slot) {
+  const mime = pickMime(); let r;
+  try { r = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : {}); } catch (e) { try { r = new MediaRecorder(stream); } catch (e2) { return null; } }
+  const o = { r, chunks: [], t0: Date.now(), slot, mime: r.mimeType || mime || 'video/webm' };
+  r.ondataavailable = e => { if (e.data && e.data.size) o.chunks.push(e.data); };
+  r.onstop = () => { if (o.onDone) o.onDone(new Blob(o.chunks, { type: o.mime })); else if (!stopping && stream) recs[slot] = cycle(slot); };
+  r.start(); return o;
+}
+function cycle(slot) { const o = newRec(slot); if (o) o.timer = setTimeout(() => { try { o.r.stop(); } catch (e) {} }, SEG); return o; }
+function startRecs() {
+  stopping = false; recs = [cycle(0)];
+  recs._half = setTimeout(() => { if (!stopping && stream) recs[1] = cycle(1); }, SEG / 2);   // second recorder half a cycle later
+}
+function stopRecs() { stopping = true; clearTimeout(recs._half); recs.forEach(o => { if (o) { clearTimeout(o.timer); o.onDone = () => {}; try { o.r.stop(); } catch (e) {} } }); recs = []; }
+function stopLive() { stopRecs(); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+function reviewLast() {
+  const live = recs.filter(o => o && o.r.state === 'recording'); if (!live.length) { toast('Still starting, try again'); return; }
+  const best = live.reduce((a, b) => (a.t0 < b.t0 ? a : b));          // the one recording longest = most of the last ball
+  const secs = (Date.now() - best.t0) / 1000;
+  $('lv-review').disabled = true; $('lv-review').textContent = 'Opening replay…';
+  best.onDone = blob => { $('lv-review').disabled = false; $('lv-review').textContent = '⏪ Review last ball'; openClip(blob, Math.max(0, secs - 4), 'Last ball'); };
+  clearTimeout(best.timer); stopping = true; clearTimeout(recs._half);
+  recs.forEach(o => { if (o && o !== best) { clearTimeout(o.timer); o.onDone = () => {}; try { o.r.stop(); } catch (e) {} } });
+  try { best.r.stop(); } catch (e) {}
+}
+
+/* ---------- replay ---------- */
+function openFile(f) { if (!f) return; mode = 'file'; openClip(f, 0, f.name.replace(/\.[^.]+$/, '').slice(0, 24) || 'Video'); }
+function openClip(blob, at, title) {
+  const v = $('rv-video'); if (clipURL) URL.revokeObjectURL(clipURL); clipURL = URL.createObjectURL(blob);
+  zoom = 1; pan = [0, 0]; applyZoom(); $('rv-zoom').textContent = '🔍 1×'; fps = 30;
+  $('rv-title').textContent = title; show('s-rev'); setRate(0.5);
+  v.onloadedmetadata = () => {
+    redraw(); setRate(0.5);
+    if (v.duration === Infinity || isNaN(v.duration)) {               // recorded webm has no length until we seek to the end
+      v.currentTime = 1e7; v.ontimeupdate = () => { v.ontimeupdate = null; v.currentTime = Math.min(at, Math.max(0, v.duration - 0.1)); };
+    } else v.currentTime = Math.min(at, Math.max(0, v.duration - 0.1));
+  };
+  v.src = clipURL; v.load();
+}
+function leaveReview() {
+  const v = $('rv-video'); v.pause(); if (editing) toggleEdit();
+  if (mode === 'live' && stream) { show('s-live'); startRecs(); } else { stopLive(); mode = ''; show('s-start'); }
+}
+function dur() { const d = $('rv-video').duration; return isFinite(d) ? d : 0; }
+function setRate(r) { const v = $('rv-video'); v.defaultPlaybackRate = r; v.playbackRate = r; $('rv-badge').textContent = (r === 1 ? '1' : r === 0.5 ? '½' : r === 0.25 ? '¼' : '⅒') + '×'; document.querySelectorAll('#rv-speed .chip').forEach(c => c.classList.toggle('on', +c.dataset.r === r)); }
+function togglePlay() { const v = $('rv-video'); if (v.paused) { if (v.ended || v.currentTime >= dur() - 0.05) v.currentTime = 0; v.play().catch(() => {}); } else v.pause(); }
+function step(n) { const v = $('rv-video'); v.pause(); v.currentTime = Math.min(dur(), Math.max(0, v.currentTime + n / fps)); }
+function tick() {
+  const v = $('rv-video'), d = dur();
+  if ($('s-rev').classList.contains('on')) {
+    if (!seeking && d) $('rv-seek').value = Math.round(v.currentTime / d * 1000);
+    $('rv-time').textContent = v.currentTime.toFixed(2) + ' s';
+    $('rv-play').textContent = v.paused ? '▶ Play' : '❚❚ Pause';
+  }
+  requestAnimationFrame(tick);
+}
+let seeking = false;
+function trackFps() {                       // learn the clip's real frame rate, so one tap = one frame (slow-mo clips have far more)
+  const v = $('rv-video'); if (!v.requestVideoFrameCallback) return; let last = null, best = 1;
+  const f = (now, m) => { if (last !== null && !v.paused) { const dt = m.mediaTime - last; if (dt > 0.002 && dt < best) { best = dt; fps = Math.min(240, Math.max(24, Math.round(1 / dt))); } } last = m.mediaTime; v.requestVideoFrameCallback(f); };
+  v.requestVideoFrameCallback(f);
+}
+
+/* ---------- photo of this frame, with the lines ---------- */
+async function snapshot() {
+  const v = $('rv-video'); if (!v.videoWidth) { toast('No picture yet'); return; }
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  const g = c.getContext('2d'); g.drawImage(v, 0, 0); drawLines(g, { x: 0, y: 0, w: c.width, h: c.height }, false, Math.max(1, c.width / 640));
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, c.height - 44, c.width, 44); g.fillStyle = '#fff'; g.font = '700 22px -apple-system,sans-serif';
+  g.fillText('Third umpire · ' + v.currentTime.toFixed(2) + ' s', 16, c.height - 15);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); const file = new File([blob], 'third-umpire.jpg', { type: 'image/jpeg' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Third umpire' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'third-umpire.jpg'; a.click(); toast('Photo saved');
+}
+
+/* ---------- the decision ---------- */
+const DEC = { out: ['OUT', '#ef4444', 'Out'], not: ['NOT OUT', '#22c55e', 'Not out'], wide: ['WIDE', '#f59e0b', 'Wide ball'], nb: ['NO BALL', '#fb923c', 'No ball'] };
+let revealT = null;
+function decide(k) {
+  const [word, col, say] = DEC[k]; $('rvl-wait').style.display = ''; $('rvl-dots').style.display = '';
+  const w = $('rvl-word'); w.textContent = word; w.style.color = col; w.classList.remove('go'); $('rvl-sub').textContent = '';
+  $('rv-video').pause(); $('toast').style.display = 'none'; $('reveal').style.background = '#05080f'; $('reveal').classList.add('on');
+  $('rvl-next').textContent = mode === 'live' ? 'Next ball' : 'Done';
+  clearTimeout(revealT); revealT = setTimeout(() => {
+    $('rvl-wait').style.display = 'none'; $('rvl-dots').style.display = 'none'; w.classList.add('go');
+    $('reveal').style.background = `radial-gradient(circle at 50% 45%, ${col}33, #05080f 70%), #05080f`;
+    $('rvl-sub').textContent = 'Third umpire'; if (navigator.vibrate) navigator.vibrate(k === 'out' ? [80, 60, 160] : 60);
+    try { const u = new SpeechSynthesisUtterance(say); u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+  }, 1600);
+}
+function closeReveal(next) { clearTimeout(revealT); $('reveal').classList.remove('on'); if (next) leaveReview(); }
+
+/* ---------- start ---------- */
+bindStage('lv-stage', 'lv-canvas', 'lv-video'); bindStage('rv-stage', 'rv-canvas', 'rv-video');
+document.querySelectorAll('#rv-speed .chip').forEach(c => c.onclick = () => setRate(+c.dataset.r));
+const sk = $('rv-seek');
+sk.addEventListener('pointerdown', () => { seeking = true; $('rv-video').pause(); });
+sk.addEventListener('input', () => { const d = dur(); if (d) $('rv-video').currentTime = sk.value / 1000 * d; });
+sk.addEventListener('change', () => { seeking = false; }); sk.addEventListener('pointerup', () => { seeking = false; });
+window.addEventListener('resize', () => { applyZoom(); redraw(); });
+$('rv-video').addEventListener('play', trackFps, { once: false });
+requestAnimationFrame(tick);
+window._U = { LINES: () => LINES, fps: () => fps, recs: () => recs, openClip, step, setRate, decide, mode: () => mode };
+
+</script>
+</body>
+</html>
