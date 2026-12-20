@@ -87,6 +87,7 @@ if('serviceWorker' in navigator){
 .pf-fl{position:relative;flex:none}.pf-fl select{appearance:none;-webkit-appearance:none;font:inherit;font-size:13px;font-weight:700;color:var(--text);background:var(--bg-card);border:1px solid var(--border);border-radius:999px;padding:8px 28px 8px 13px;max-width:210px}
 .pf-fl::after{content:'▾';position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--text2);pointer-events:none}
 .pf-fl.on select{background:#14532d;border-color:#16a34a;color:#fff}.pf-fclr{flex:none;font:inherit;font-size:13px;font-weight:700;color:var(--brand-text);background:none;border:0;padding:8px 6px}
+@keyframes tuPop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
 .sv-chip{align-self:center;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;border:1px solid var(--border);color:var(--text2)}
 .sv-chip.ok{color:var(--brand-text)}.sv-chip.busy{color:#f59e0b;border-color:rgba(245,158,11,.4)}.sv-chip.off{color:#fff;background:#b45309;border-color:#b45309}
 .sc-chase{margin-top:6px;font-size:15px;font-weight:700;color:#f59e0b}.sc-chase b{font-size:19px;font-family:var(--font-score)}.sc-chase.won{color:var(--brand-text)}
@@ -302,18 +303,27 @@ firebase.auth().signInAnonymously().then(cred => { _fbUser = cred.user; }).catch
       <!-- 3rd Umpire verdict buttons (only shown during review) -->
       <div id="third-umpire-panel" style="display:none;margin-bottom:10px" onclick="event.stopPropagation()">
         <div class="text-white text-center text-xs font-bold mb-2" style="letter-spacing:0.08em;opacity:0.7">3RD UMPIRE DECISION</div>
-        <div class="flex gap-3">
-          <button onclick="event.stopPropagation();thirdUmpireDecision('out')" class="flex-1 py-3 rounded-xl text-white font-extrabold text-base active:scale-95" style="background:linear-gradient(135deg,#dc2626,#991b1b);touch-action:manipulation;letter-spacing:0.05em">OUT ✕</button>
-          <button onclick="event.stopPropagation();thirdUmpireDecision('not_out')" class="flex-1 py-3 rounded-xl text-white font-extrabold text-base active:scale-95" style="background:linear-gradient(135deg,#16a34a,#15803d);touch-action:manipulation;letter-spacing:0.05em">NOT OUT ✓</button>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <button id="tu-out" onclick="event.stopPropagation();thirdUmpireDecision('out')" class="py-3 rounded-xl text-white font-extrabold text-base active:scale-95" style="background:linear-gradient(135deg,#dc2626,#991b1b);touch-action:manipulation;letter-spacing:.04em">OUT</button>
+          <button id="tu-notout" onclick="event.stopPropagation();thirdUmpireDecision('not_out')" class="py-3 rounded-xl text-white font-extrabold text-base active:scale-95" style="background:linear-gradient(135deg,#16a34a,#15803d);touch-action:manipulation;letter-spacing:.04em">NOT OUT</button>
+          <button id="tu-wide" onclick="event.stopPropagation();thirdUmpireDecision('wide')" class="py-2.5 rounded-xl text-white font-extrabold text-sm active:scale-95" style="background:#6d28d9;touch-action:manipulation">WIDE</button>
+          <button id="tu-noball" onclick="event.stopPropagation();thirdUmpireDecision('noball')" class="py-2.5 rounded-xl text-white font-extrabold text-sm active:scale-95" style="background:#6d28d9;touch-action:manipulation">NO BALL</button>
         </div>
+      </div>
+      <!-- Frame-by-frame, zoom, snapshot -->
+      <div class="flex justify-center gap-1.5 mb-2" onclick="event.stopPropagation()">
+        <button id="pb-prev" onclick="event.stopPropagation();stepClipFrame(-1)" class="flex-1 py-2 rounded-md text-sm font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation" aria-label="Back one frame">◀ Frame</button>
+        <button id="pb-next" onclick="event.stopPropagation();stepClipFrame(1)" class="flex-1 py-2 rounded-md text-sm font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation" aria-label="Forward one frame">Frame ▶</button>
+        <button id="pb-zoom" onclick="event.stopPropagation();cycleClipZoom()" class="flex-1 py-2 rounded-md text-sm font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">🔍 1×</button>
+        <button id="pb-snap" onclick="event.stopPropagation();snapshotClip()" class="py-2 px-3 rounded-md text-sm font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation" aria-label="Save this frame">📸</button>
       </div>
       <!-- Speed buttons -->
       <div class="flex justify-center gap-1 mb-2" onclick="event.stopPropagation()">
-        <button id="speed-025" onclick="event.stopPropagation();setPlaybackSpeed(0.25)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">0.25x</button>
-        <button id="speed-05" onclick="event.stopPropagation();setPlaybackSpeed(0.5)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">0.5x</button>
-        <button id="speed-1" onclick="event.stopPropagation();setPlaybackSpeed(1)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.35);touch-action:manipulation">1x</button>
-        <button id="speed-15" onclick="event.stopPropagation();setPlaybackSpeed(1.5)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">1.5x</button>
-        <button id="speed-2" onclick="event.stopPropagation();setPlaybackSpeed(2)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">2x</button>
+        <button id="speed-01" onclick="event.stopPropagation();setPlaybackSpeed(0.1)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">1/10×</button>
+        <button id="speed-025" onclick="event.stopPropagation();setPlaybackSpeed(0.25)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">¼×</button>
+        <button id="speed-05" onclick="event.stopPropagation();setPlaybackSpeed(0.5)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">½×</button>
+        <button id="speed-1" onclick="event.stopPropagation();setPlaybackSpeed(1)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.35);touch-action:manipulation">1×</button>
+        <button id="speed-2" onclick="event.stopPropagation();setPlaybackSpeed(2)" class="speed-btn flex-1 py-1.5 rounded-md text-xs font-bold text-white active:scale-95" style="background:rgba(255,255,255,0.15);touch-action:manipulation">2×</button>
       </div>
       <!-- Actions: Lines, Save, Close -->
       <div class="flex justify-center gap-2" onclick="event.stopPropagation()">
@@ -5650,6 +5660,7 @@ function vsGameStep3Buttons(disabled) {
 
 
 async function scoreBallVisual(runs, bowlType, pitchZone, shotAngle, shotDistance, shotType) {
+  state._lastHitter = state.onStrike ? { name: state.onStrike.name, runs: (state.onStrike.runs || 0) + runs, balls: (state.onStrike.balls || 0) + 1 } : null;
   if(!state.bowler) { setPendingRetry(() => scoreBallVisual(runs, bowlType, pitchZone, shotAngle, shotDistance, shotType)); showBowlerPicker(); return; }
   setPending(true);
   const bk = JSON.parse(JSON.stringify(state));
@@ -5723,7 +5734,7 @@ function openPlayerFix(role, enc) {
   cands = [...new Set(cands)].filter(n => n && n !== from && n !== (state.onStrike || {}).name && n !== (state.nonStriker || {}).name);
   const live = role === 'bowler' && (state.bowler || {}).name === from;
   const nNow = live ? (state.thisOver || []).length : 0;
-  _pf = { role, from, live };
+  _pf = { role, from, live, mode: live ? 'switch' : 'move' };
   const what = role === 'bowler'
     ? (live ? `this over${nNow ? ` (${nNow} ball${nNow > 1 ? 's' : ''})` : ''} from ${from}` : `${from}\u2019s last over`)
     : `${from}\u2019s runs and balls this innings`;
@@ -5734,11 +5745,14 @@ function openPlayerFix(role, enc) {
   el.innerHTML = `<div class="modal-content" style="max-height:88vh;overflow-y:auto">
     <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="font-size:19px;font-weight:800;margin:0">${role === 'bowler' ? '\u26BE' : '\u{1F3CF}'} ${E(from)}</h3>
       <button onclick="document.getElementById('pf-sheet').remove()" aria-label="Close" style="min-width:44px;min-height:44px;border:0;background:none;font-size:22px;color:var(--text)">\u2715</button></div>
-    <div style="font-weight:800;margin:10px 0 2px">Wrong player? Pick who it really was</div>
-    <div style="font-size:13px;color:var(--text2);margin-bottom:8px">Moves ${E(what)} to them. The score does not change.</div>
-    <div id="pf-list">${cands.map(n => `<button data-n="${E(n)}" onclick="_pfMove(this.dataset.n)" class="w-full p-3 rounded-lg text-left font-medium active:scale-95 mb-1" style="background:var(--bg);touch-action:manipulation">${E(n)}</button>`).join('') || `<div style="font-size:13px;color:var(--text2);padding:4px 0">No one else in the team yet. Add them below.</div>`}</div>
+    ${live ? `<div class="pf-seg" role="tablist" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0 4px;padding:4px;border-radius:14px;background:var(--bg)">
+      <button id="pf-m-switch" onclick="_pfMode('switch')" style="min-height:48px;border-radius:10px;border:0;font:inherit;font-weight:800;font-size:14px;line-height:1.15;touch-action:manipulation">\u{1F501} Switch bowler<br><span style="font-weight:600;font-size:11.5px;opacity:.8">from the next ball</span></button>
+      <button id="pf-m-move" onclick="_pfMode('move')" style="min-height:48px;border-radius:10px;border:0;font:inherit;font-weight:800;font-size:14px;line-height:1.15;touch-action:manipulation">\u270F\uFE0F Wrong player<br><span style="font-weight:600;font-size:11.5px;opacity:.8">fix who bowled it</span></button></div>` : ''}
+    <div id="pf-head" style="font-weight:800;margin:10px 0 2px">Wrong player? Pick who it really was</div>
+    <div id="pf-sub" style="font-size:13px;color:var(--text2);margin-bottom:8px">Moves ${E(what)} to them. The score does not change.</div>
+    <div id="pf-list">${cands.map(n => `<button data-n="${E(n)}" onclick="_pfPick(this.dataset.n)" class="w-full p-3 rounded-lg text-left font-medium active:scale-95 mb-1" style="background:var(--bg);touch-action:manipulation">${E(n)}</button>`).join('') || `<div style="font-size:13px;color:var(--text2);padding:4px 0">No one else in the team yet. Add them below.</div>`}</div>
     <div class="flex gap-2 mt-2"><input id="pf-new" type="text" maxlength="30" placeholder="Add a new player" autocomplete="off" class="flex-1 p-3 rounded-lg text-base">
-      <button onclick="_pfMove(sanitizeName(document.getElementById('pf-new').value))" class="px-4 rounded-lg bg-cricket-600 text-white font-bold text-sm active:scale-95" style="touch-action:manipulation">Add</button></div>
+      <button onclick="_pfPick(sanitizeName(document.getElementById('pf-new').value))" class="px-4 rounded-lg bg-cricket-600 text-white font-bold text-sm active:scale-95" style="touch-action:manipulation">Add</button></div>
     <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:12px">
       <div style="font-weight:800;margin-bottom:2px">Just a spelling mistake?</div>
       <div style="font-size:13px;color:var(--text2);margin-bottom:8px">Changes the name everywhere in this match.</div>
@@ -5748,6 +5762,36 @@ function openPlayerFix(role, enc) {
     <div id="pf-err" style="color:#ef4444;font-weight:700;font-size:13px;margin-top:10px"></div>
   </div>`;
   document.body.appendChild(el);
+  if (live) _pfMode('switch');
+}
+// Bowler sheet: "Switch" = a new bowler finishes the over (balls already bowled stay with the first one);
+// "Wrong player" = the whole over really was someone else's, so it moves to them.
+function _pfMode(m) {
+  const c = _pf; if (!c) return; c.mode = m;
+  const n = (state.thisOver || []).length, E = _escHtml;
+  [['switch', 'pf-m-switch'], ['move', 'pf-m-move']].forEach(([k, id]) => { const b = document.getElementById(id); if (!b) return;
+    b.style.background = k === m ? 'var(--bg-card)' : 'transparent'; b.style.color = k === m ? 'var(--text)' : 'var(--text2)';
+    b.style.boxShadow = k === m ? '0 0 0 2px #16a34a inset' : 'none'; b.setAttribute('aria-selected', k === m); });
+  const h = document.getElementById('pf-head'), sub = document.getElementById('pf-sub');
+  if (m === 'switch') { h.textContent = 'Who bowls the rest of this over?';
+    sub.textContent = n ? `The ${n} ball${n > 1 ? 's' : ''} already bowled stay with ${c.from}. The new bowler gets only the balls from now on.` : `${c.from} has not bowled a ball yet, so nothing moves.`; }
+  else { h.textContent = 'Wrong player? Pick who it really was';
+    sub.textContent = `Moves this over${n ? ` (${n} ball${n > 1 ? 's' : ''})` : ''} from ${c.from} to them. The score does not change.`; }
+}
+function _pfPick(to) { return _pf && _pf.mode === 'switch' ? _pfSwitch(to) : _pfMove(to); }
+async function _pfSwitch(to) {
+  const c = _pf; if (!c) return;
+  to = String(to || '').trim();
+  if (!to) { _pfErr('Type the bowler\u2019s name'); return; }
+  if (to.toLowerCase() === c.from.toLowerCase()) { _pfErr('That is the same player'); return; }
+  const n = (state.thisOver || []).length;
+  if (!confirm(`${to} bowls from the next ball?` + (n ? `\n\n${c.from} keeps the ${n} ball${n > 1 ? 's' : ''} already bowled.` : ''))) return;
+  let r = null; try { r = await apiCall('set_bowler', { match_id: state.matchId, innings: state.innings, bowler: to }); } catch (e) {}
+  if (!r || r.error) { _pfErr((r && r.error) || 'Could not save \u2014 check your connection'); return; }
+  document.getElementById('pf-sheet')?.remove(); _pf = null;
+  if (r.status === 'queued_offline') state.bowler = { ...(state.bowler || {}), name: to }; else syncFromServer(r);
+  drawScoring();
+  showToast(r.status === 'queued_offline' ? 'Saved \u2014 it will sync when online' : `${to} is bowling now`);
 }
 function _pfErr(t) { const e = document.getElementById('pf-err'); if (e) e.textContent = t; }
 async function _pfMove(to) {
@@ -6434,140 +6478,155 @@ function updateScoreStrip() {
 }
 
 
+// ---- video graphics: faces + the SIX / FOUR / OUT sting drawn into the recording (and the live stream) ----
+const _faceImgs = {};
+function _faceImg(name) {
+  const k = String(name || '').toLowerCase().trim(); if (!k || k === '-') return null;
+  let e = _faceImgs[k];
+  if (!e) {
+    if (!_homePlayers) { if (!window._faceLoadReq) { window._faceLoadReq = 1; _loadPlayers().then(() => { for (const x in _faceImgs) if (_faceImgs[x].auto) delete _faceImgs[x]; }); } }
+    const pl = (_homePlayers || []).find(x => (x.name || '').toLowerCase().trim() === k);
+    const src = _avSrc(name, pl && pl.avatar);
+    e = _faceImgs[k] = { img: null, auto: !_homePlayers };
+    if (src.img) { const im = new Image(); im.onload = () => { e.img = im; }; im.src = src.img; }
+  }
+  return e.img && e.img.naturalWidth ? e.img : null;
+}
+let _vidSting = null;
+function _startSting(kind, name, line) { _vidSting = { kind, name: name || '', line: line || '', t0: performance.now() }; }
+function _drawSting(ctx, w, h, yBat) {
+  const S = _vidSting; if (!S) return;
+  const t = performance.now() - S.t0, DUR = 2300; if (t > DUR) { _vidSting = null; return; }
+  const C = { six: ['SIX!', '#ff2d87', '#ffd1e6'], four: ['FOUR!', '#ff6a00', '#ffe0c2'], out: ['OUT!', '#e11d48', '#fecdd3'] }[S.kind]; if (!C) return;
+  const ease = x => 1 - Math.pow(1 - x, 3);
+  const inP = Math.min(1, t / 260), outP = t > DUR - 300 ? (t - (DUR - 300)) / 300 : 0;
+  const alpha = 1 - outP, sc = 0.6 + 0.4 * ease(inP) + (t < 520 ? 0.08 * Math.sin(Math.PI * Math.min(1, (t - 260) / 260)) * (t > 260 ? 1 : 0) : 0);
+  const bw = Math.min(w * 0.86, h * 0.95), bh = Math.max(70, Math.round(Math.min(w, h) * 0.2));
+  const cx = w / 2, cy = Math.max(bh / 2 + 8, yBat - bh / 2 - Math.round(h * 0.03));
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(cx, cy); ctx.scale(sc, sc);
+  // card
+  const r = bh * 0.22; ctx.beginPath();
+  ctx.moveTo(-bw / 2 + r, -bh / 2); ctx.arcTo(bw / 2, -bh / 2, bw / 2, bh / 2, r); ctx.arcTo(bw / 2, bh / 2, -bw / 2, bh / 2, r); ctx.arcTo(-bw / 2, bh / 2, -bw / 2, -bh / 2, r); ctx.arcTo(-bw / 2, -bh / 2, bw / 2, -bh / 2, r); ctx.closePath();
+  const g = ctx.createLinearGradient(-bw / 2, 0, bw / 2, 0); g.addColorStop(0, C[1]); g.addColorStop(1, 'rgba(10,8,30,0.96)');
+  ctx.shadowColor = C[1]; ctx.shadowBlur = bh * 0.4; ctx.fillStyle = g; ctx.fill(); ctx.shadowBlur = 0;
+  // light sweep
+  const sx = -bw / 2 + (bw * 1.6) * Math.min(1, t / 900) - bw * 0.3;
+  ctx.save(); ctx.clip(); const sg = ctx.createLinearGradient(sx - bh, 0, sx + bh, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.22)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sg; ctx.fillRect(-bw / 2, -bh / 2, bw, bh); ctx.restore();
+  // face
+  const fr = bh * 0.36, fx = -bw / 2 + bh * 0.52; const im = _faceImg(S.name);
+  ctx.beginPath(); ctx.arc(fx, 0, fr + 3, 0, Math.PI * 2); ctx.fillStyle = C[2]; ctx.fill();
+  if (im) { ctx.save(); ctx.beginPath(); ctx.arc(fx, 0, fr, 0, Math.PI * 2); ctx.clip(); const k = Math.max(fr * 2 / im.naturalWidth, fr * 2 / im.naturalHeight); ctx.drawImage(im, fx - im.naturalWidth * k / 2, -im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k); ctx.restore(); }
+  else { ctx.beginPath(); ctx.arc(fx, 0, fr, 0, Math.PI * 2); ctx.fillStyle = '#1f2937'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '800 ' + Math.round(fr) + 'px -apple-system,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((S.name || '?')[0].toUpperCase(), fx, 2); }
+  // words
+  const tx = fx + fr + bh * 0.22; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = 'italic 900 ' + Math.round(bh * 0.6) + 'px "Barlow Condensed","Arial Narrow",sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(C[0], tx, bh * 0.1);
+  ctx.font = '700 ' + Math.round(bh * 0.19) + 'px -apple-system,sans-serif'; ctx.fillStyle = C[2];
+  const line = (S.name ? S.name + (S.line ? '  ·  ' : '') : '') + S.line; let L = line; while (L.length > 4 && ctx.measureText(L).width > bw / 2 - tx - 10) L = L.slice(0, -2);
+  ctx.fillText(L === line ? L : L + '…', tx, bh * 0.34);
+  ctx.restore();
+}
+function _dismissLine(d) {   // "c Dev b Kabir" from the wicket form
+  const bw = state._wktBowler || (state.bowler && state.bowler.name) || '', f = d.fielder || '', t = d.type;
+  if (t === 'bowled') return 'b ' + bw; if (t === 'caught') return f && f !== bw ? 'c ' + f + ' b ' + bw : 'c & b ' + bw;
+  if (t === 'runout') return 'run out' + (f ? ' (' + f + ')' : ''); if (t === 'stumped') return 'st ' + f + ' b ' + bw;
+  if (t === 'hitwicket') return 'hit wicket b ' + bw; if (t === 'lbw') return 'lbw b ' + bw; return t || '';
+}
+// Broadcast-style score strip burned into the video: bold team colours, angled panels, big condensed numbers.
+const _STRIP_COLS = ['#ff2d87', '#00c2d1', '#ff6a00', '#8b5cf6', '#22c55e', '#1e90ff', '#f43f5e', '#eab308'];
+function _teamCol(name) { let h = 0; for (const c of String(name || '').toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return _STRIP_COLS[h % _STRIP_COLS.length]; }
+function _teamCode(name) { const n = String(name || 'TEAM').trim(); if (n.length <= 10) return n.toUpperCase(); const w = n.split(/\s+/); return (w.length > 1 ? w.map(x => x[0]).join('') : w[0].slice(0, 4)).slice(0, 5).toUpperCase(); }
 function drawScoreBarOnCanvas(ctx, w, h) {
   const s   = state.score || {runs:0,wickets:0,balls:0};
   const os  = state.onStrike  || {name:'-',runs:0,balls:0};
   const ns  = state.nonStriker|| {name:'-',runs:0,balls:0};
   const bw  = state.bowler    || {name:'-',balls:0,runs:0,wickets:0};
   const totalOvers = state.match?.overs || 5;
-  const crr  = calcRR(s.runs, s.balls);
-  const team = (state.battingTeam||'TEAM').substring(0,12).toUpperCase();
+  const batT = state.battingTeam || 'TEAM', bowlT = state.bowlingTeam || ((state.match && (state.match.team_a === batT ? state.match.team_b : state.match.team_a)) || '');
+  const cBat = _teamCol(batT), cBowl = _teamCol(bowlT) === cBat ? '#00c2d1' : _teamCol(bowlT);
+  const m = Math.min(w, h), narrow = w < 1300;
+  const BAR_H = Math.max(50, Math.round(m * 0.105)), BAT_H = Math.max(40, Math.round(m * 0.085)), BW_H = narrow ? Math.round(BAT_H * 0.9) : 0;
+  const yBar = h - BAR_H, yBat = yBar - BAT_H, yTop = yBat - BW_H;
+  const CF = '"Barlow Condensed","Arial Narrow",-apple-system,sans-serif';
+  const font = (wt, px) => { ctx.font = wt + ' ' + Math.round(px) + 'px ' + CF; };
+  const slant = Math.round(BAR_H * 0.35);
+  const short = n => { const w2 = String(n || '-').trim().split(/\s+/); return (w2.length > 1 ? w2[0] + ' ' + w2[w2.length - 1][0] : w2[0]).toUpperCase().slice(0, 12); };
+  ctx.save(); ctx.textBaseline = 'middle';
+  const para = (x, y, wd, ht, fill, left, right) => { ctx.beginPath(); ctx.moveTo(x + (left ? slant : 0), y); ctx.lineTo(x + wd, y); ctx.lineTo(x + wd - (right ? slant : 0), y + ht); ctx.lineTo(x, y + ht); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
 
-  const BAR_H = Math.max(48, Math.round(h * 0.075));
-  const BAT_H = Math.max(38, Math.round(h * 0.062));
-  const yBat  = h - BAR_H - BAT_H;
-  const yBar  = h - BAR_H;
-
-  const FS_SCORE = Math.max(18, Math.round(h * 0.032));
-  const FS_TEAM  = Math.max(11, Math.round(h * 0.018));
-  const FS_OVR   = Math.max(10, Math.round(h * 0.015));
-  const FS_RR    = Math.max(11, Math.round(h * 0.018));
-  const FS_NAME  = Math.max(10, Math.round(h * 0.015));
-  const FS_BNUM  = Math.max(12, Math.round(h * 0.020));
-
-  ctx.save();
-
-  // fade above overlay
-  const fadeGrad = ctx.createLinearGradient(0, yBat - 28, 0, yBat);
-  fadeGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  fadeGrad.addColorStop(1, 'rgba(0,0,20,0.55)');
-  ctx.fillStyle = fadeGrad;
-  ctx.fillRect(0, yBat - 28, w, 28);
-
-  // ── PLAYER CARDS ROW ──────────────────────────────────
-  ctx.fillStyle = 'rgba(5,0,25,0.84)';
-  ctx.fillRect(0, yBat, w, BAT_H);
-  ctx.fillStyle = '#16c55e';
-  ctx.fillRect(0, yBat, w, Math.max(2, Math.round(h * 0.002)));
-
-  const batMidY = yBat + BAT_H / 2;
-  const avatarR = Math.max(13, Math.round(BAT_H * 0.37));
-  const PAD = 12;
-
-  function drawAvatar(cx, cy, name, color) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, avatarR, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.font = '700 ' + Math.round(avatarR * 0.78) + 'px -apple-system,sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText((name||'?')[0].toUpperCase(), cx, cy);
+  // ── players rows ──
+  const g = ctx.createLinearGradient(0, yTop, 0, yBar); g.addColorStop(0, 'rgba(10,10,18,0.74)'); g.addColorStop(1, 'rgba(10,10,18,0.92)');
+  ctx.fillStyle = g; ctx.fillRect(0, yTop, w, BAT_H + BW_H);
+  const ac = ctx.createLinearGradient(0, 0, w, 0); ac.addColorStop(0, cBat); ac.addColorStop(0.5, '#c6ff00'); ac.addColorStop(1, cBowl);
+  ctx.fillStyle = ac; ctx.fillRect(0, yTop, w, Math.max(3, Math.round(m * 0.005)));
+  if (narrow) { ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, yBat, w, 1); }
+  const r = Math.round(BAT_H * 0.36), P = Math.round(BAT_H * 0.25);
+  const face = (x, cy, name, ring) => { const im = _faceImg(name); ctx.save(); ctx.beginPath(); ctx.arc(x, cy, r + 2, 0, Math.PI * 2); ctx.fillStyle = ring; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2); ctx.clip();
+    if (im) { const k = Math.max(2 * r / im.naturalWidth, 2 * r / im.naturalHeight); ctx.drawImage(im, x - im.naturalWidth * k / 2, cy - im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k); }
+    else { ctx.fillStyle = '#1f2937'; ctx.fillRect(x - r, cy - r, 2 * r, 2 * r); ctx.fillStyle = '#fff'; font('800', r * 1.1); ctx.textAlign = 'center'; ctx.fillText((name || '?')[0].toUpperCase(), x, cy + 1); }
+    ctx.restore(); };
+  const batter = (x, cy, b, on) => { face(x + r, cy, b.name, on ? '#c6ff00' : 'rgba(255,255,255,0.35)');
+    let tx = x + 2 * r + P * 0.6; ctx.textAlign = 'left'; font('700', BAT_H * 0.36); ctx.fillStyle = on ? '#fff' : 'rgba(255,255,255,0.7)';
+    const nm = short(b.name); ctx.fillText(nm, tx, cy); tx += ctx.measureText(nm + ' ').width;
+    font('800', BAT_H * 0.5); ctx.fillStyle = on ? '#c6ff00' : '#fff'; const rs = b.runs + (on ? '*' : ''); ctx.fillText(rs, tx, cy); tx += ctx.measureText(rs).width + 4;
+    font('600', BAT_H * 0.3); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText('(' + b.balls + ')', tx, cy + 2); return tx + ctx.measureText('(' + b.balls + ')').width; };
+  const cyB = yBat + BAT_H / 2 + 1, cyW = narrow ? yTop + BW_H / 2 + 2 : cyB;
+  const x1 = batter(P, cyB, os, true);
+  const x2 = batter(Math.max(x1 + P * 2, narrow ? w * 0.5 : w * 0.27), cyB, ns, false);
+  // bowler: right end of the batters row, or its own row on an upright video
+  const hasBw = !!(state.bowler && state.bowler.name);
+  let bx = narrow ? P : w - P, chips0 = narrow ? 0 : x2 + P, chips1 = 0;
+  if (hasBw) {
+    const fig = bw.wickets + '-' + bw.runs, ovs = '(' + formatOvers(bw.balls) + ')', bn = short(bw.name);
+    if (narrow) { face(bx + r, cyW, bw.name, cBowl); let tx = bx + 2 * r + P * 0.6; ctx.textAlign = 'left';
+      font('600', BAT_H * 0.28); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText('BOWLING', tx, cyW); tx += ctx.measureText('BOWLING ').width;
+      font('700', BAT_H * 0.36); ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillText(bn, tx, cyW); tx += ctx.measureText(bn + ' ').width;
+      font('800', BAT_H * 0.46); ctx.fillStyle = '#fff'; ctx.fillText(fig, tx, cyW); tx += ctx.measureText(fig).width + 4;
+      font('600', BAT_H * 0.3); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText(ovs, tx, cyW + 2); chips0 = tx + ctx.measureText(ovs).width + P; chips1 = w - P; }
+    else { font('600', BAT_H * 0.3); const ovW = ctx.measureText(ovs).width; font('800', BAT_H * 0.46); const figW = ctx.measureText(fig).width; font('700', BAT_H * 0.36); const bnW = ctx.measureText(bn + ' ').width;
+      bx -= ovW; ctx.textAlign = 'left'; font('600', BAT_H * 0.3); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText(ovs, bx, cyW + 2);
+      bx -= figW + 4; font('800', BAT_H * 0.46); ctx.fillStyle = '#fff'; ctx.fillText(fig, bx, cyW);
+      bx -= bnW; font('700', BAT_H * 0.36); ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText(bn, bx, cyW);
+      bx -= P * 0.6 + 2 * r; face(bx + r, cyW, bw.name, cBowl); chips1 = bx - P; }
+  } else {
+    if (s.balls > 0) { font('800', BAT_H * 0.36); ctx.fillStyle = '#c6ff00'; const t = 'END OF OVER ' + Math.ceil(s.balls / 6);
+      if (narrow) { ctx.textAlign = 'left'; ctx.fillText(t, P, cyW); chips0 = P + ctx.measureText(t).width + P; chips1 = w - P; }
+      else { ctx.textAlign = 'right'; ctx.fillText(t, w - P, cyW); chips1 = w - P - ctx.measureText(t).width - P; } }
+    else { chips0 = narrow ? P : chips0; chips1 = w - P; }
   }
+  // this over, as coloured balls
+  if (narrow && state.isFreeHit) { font('900', BAR_H * 0.4); chips1 -= ctx.measureText('FREE HIT').width + BAR_H * 0.6 + P; }
+  const ov = (state.thisOver || []).slice(-8);
+  if (ov.length) { const cr = Math.max(7, Math.round(BAT_H * 0.22)), gp = cr * 0.45, tw = ov.length * 2 * cr + (ov.length - 1) * gp;
+    if (chips1 - chips0 > tw) { let x = narrow ? chips1 - tw + cr : (chips0 + chips1) / 2 - tw / 2 + cr; ctx.textAlign = 'center'; font('800', cr * 1.25);
+      ov.forEach(b => { const bc = ballClass(b); ctx.beginPath(); ctx.arc(x, cyW, cr, 0, Math.PI * 2);
+        ctx.fillStyle = ({'ball-wicket':'#ff1744','ball-six':'#c6ff00','ball-boundary':'#ff9100','ball-extra':'#00c2d1','ball-run':'#ffffff'})[bc] || 'rgba(255,255,255,0.25)'; ctx.fill();
+        ctx.fillStyle = ({'ball-six':'#0a0a12','ball-run':'#0a0a12','ball-boundary':'#0a0a12'})[bc] || '#fff'; ctx.fillText(String(ballSymbol(b)).slice(0, 3), x, cyW + 1); x += 2 * cr + gp; }); } }
 
-  // Striker (left)
-  const sxC = PAD + avatarR;
-  drawAvatar(sxC, batMidY, os.name, '#7c3aed');
-  ctx.beginPath();
-  ctx.arc(sxC + avatarR - 3, batMidY - avatarR + 4, Math.max(3, Math.round(avatarR * 0.28)), 0, Math.PI * 2);
-  ctx.fillStyle = '#facc15';
-  ctx.fill();
-
-  const sTextX = sxC + avatarR + 8;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '600 ' + FS_NAME + 'px -apple-system,sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.fillText((os.name||'-').substring(0,10), sTextX, batMidY - FS_NAME * 0.55);
-  ctx.font = '800 ' + FS_BNUM + 'px -apple-system,sans-serif';
-  ctx.fillStyle = '#facc15';
-  const sRuns = os.runs + '*';
-  ctx.fillText(sRuns, sTextX, batMidY + FS_BNUM * 0.55);
-  const sRunsW = ctx.measureText(sRuns + ' ').width;
-  ctx.font = '500 ' + FS_NAME + 'px -apple-system,sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
-  ctx.fillText('(' + os.balls + ')', sTextX + sRunsW, batMidY + FS_BNUM * 0.55);
-
-  // Non-striker (right)
-  const nxC = w - PAD - avatarR;
-  drawAvatar(nxC, batMidY, ns.name, '#1d4ed8');
-
-  const nTextX = nxC - avatarR - 8;
-  ctx.textAlign = 'right';
-  ctx.font = '600 ' + FS_NAME + 'px -apple-system,sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.fillText((ns.name||'-').substring(0,10), nTextX, batMidY - FS_NAME * 0.55);
-  ctx.font = '800 ' + FS_BNUM + 'px -apple-system,sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.fillText(String(ns.runs), nTextX, batMidY + FS_BNUM * 0.55);
-  const nsRunsW = ctx.measureText(ns.runs + ' ').width;
-  ctx.font = '500 ' + FS_NAME + 'px -apple-system,sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
-  ctx.textAlign = 'right';
-  ctx.fillText('(' + ns.balls + ')', nTextX - nsRunsW, batMidY + FS_BNUM * 0.55);
-
-  // Bowler (center, small)
-  ctx.textAlign = 'center';
-  ctx.font = '500 ' + Math.max(9, FS_NAME - 1) + 'px -apple-system,sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
-  ctx.fillText('⚾ ' + (bw.name||'-').substring(0,10) + '  ' + formatOvers(bw.balls) + '-' + bw.runs + '-' + bw.wickets + 'W', w / 2, yBat + BAT_H - Math.max(7, FS_NAME * 0.65));
-
-  // ── MAIN SCORE BAR ────────────────────────────────────
-  ctx.fillStyle = 'rgba(8,3,26,0.97)';
-  ctx.fillRect(0, yBar, w, BAR_H);
-
-  const PILL_W = Math.min(Math.round(w * 0.30), 230);
-  ctx.fillStyle = '#7c3aed';
-  ctx.fillRect(0, yBar, PILL_W, BAR_H);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 ' + FS_TEAM + 'px -apple-system,sans-serif';
-  ctx.fillStyle = '#fff';
-  ctx.fillText(team.substring(0,11), 8, yBar + BAR_H / 2);
-
-  const scoreStr = s.runs + '-' + s.wickets;
-  ctx.font = '900 ' + FS_SCORE + 'px -apple-system,sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(scoreStr, PILL_W + 12, yBar + BAR_H / 2);
-
-  const scoreW = ctx.measureText(scoreStr).width;
-  ctx.font = '500 ' + FS_OVR + 'px -apple-system,sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  ctx.fillText(formatOvers(s.balls) + '/' + totalOvers + ' ov', PILL_W + 16 + scoreW, yBar + BAR_H / 2);
-
-  let rrText = 'RR ' + crr;
-  if(state.target) {
-    const bl = totalOvers * 6 - s.balls;
-    rrText = 'Need ' + Math.max(0, state.target - s.runs) + ' off ' + bl + 'b';
-  }
-  ctx.font = '700 ' + FS_RR + 'px -apple-system,sans-serif';
-  ctx.fillStyle = '#facc15';
-  ctx.textAlign = 'right';
-  ctx.fillText(rrText, w - 10, yBar + BAR_H / 2);
-
+  // ── main bar ──
+  ctx.fillStyle = '#07070d'; ctx.fillRect(0, yBar, w, BAR_H);
+  const code = _teamCode(batT); font('900', BAR_H * 0.56); const codeW = ctx.measureText(code).width;
+  const TW = Math.round(codeW + BAR_H * 0.6 + slant);
+  para(0, yBar, TW, BAR_H, cBat, false, true);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.fillText(code, BAR_H * 0.28, yBar + BAR_H / 2 + 1);
+  // score
+  let x = TW + BAR_H * 0.2; font('900', BAR_H * 0.78); ctx.fillStyle = '#fff'; const sc = s.runs + '-' + s.wickets; ctx.fillText(sc, x, yBar + BAR_H / 2 + 2); x += ctx.measureText(sc).width + BAR_H * 0.22;
+  // overs pill
+  font('700', BAR_H * 0.34); const ot = formatOvers(s.balls) + ' / ' + totalOvers + ' OV'; const ow = ctx.measureText(ot).width + BAR_H * 0.4;
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, yBar + BAR_H * 0.25, ow, BAR_H * 0.5, BAR_H * 0.25) : ctx.rect(x, yBar + BAR_H * 0.25, ow, BAR_H * 0.5); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText(ot, x + BAR_H * 0.2, yBar + BAR_H / 2 + 1); x += ow + BAR_H * 0.3;
+  // right tag: the chase, or run rate
+  let tag, tagCol = '#c6ff00';
+  if (state.target) { const bl = totalOvers * 6 - s.balls, need = Math.max(0, state.target - s.runs); tag = need ? 'NEED ' + need + ' OFF ' + bl : 'TARGET REACHED'; if (need && bl && need / bl * 6 > 12) tagCol = '#ff2d87'; }
+  else tag = (narrow ? 'RR ' : 'RUN RATE ') + calcRR(s.runs, s.balls);
+  font('900', BAR_H * 0.44); const tw = ctx.measureText(tag).width + BAR_H * 0.6 + slant;
+  para(w - tw, yBar, tw, BAR_H, tagCol, true, false);
+  if (bowlT) { font('700', BAR_H * 0.32); const vt = 'v ' + _teamCode(bowlT); if (x + ctx.measureText(vt).width < w - tw - 10) { ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText(vt, x, yBar + BAR_H / 2 + 1); x += ctx.measureText(vt).width + 12; } font('900', BAR_H * 0.44); }
+  ctx.textAlign = 'right'; ctx.fillStyle = '#07070d'; ctx.fillText(tag, w - BAR_H * 0.3, yBar + BAR_H / 2 + 1);
+  // free hit flash
+  if (state.isFreeHit) { font('900', BAR_H * 0.4); const fw = ctx.measureText('FREE HIT').width + BAR_H * 0.6; const fx = w - tw - fw - 6; if (fx > x + 10) { para(fx, yBar + BAR_H * 0.15, fw, BAR_H * 0.7, (Math.floor(performance.now() / 400) % 2) ? '#ff2d87' : '#ff6a00', true, true); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText('FREE HIT', fx + fw / 2, yBar + BAR_H / 2 + 1); } else if (narrow) { const fh = BW_H * 0.7; para(w - fw - P, yTop + (BW_H - fh) / 2 + 2, fw, fh, (Math.floor(performance.now() / 400) % 2) ? '#ff2d87' : '#ff6a00', true, true); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText('FREE HIT', w - P - fw / 2, yTop + BW_H / 2 + 2); } }
   ctx.restore();
+  _drawSting(ctx, w, h, yTop);
 }
 
 async function startCamera() {
@@ -6817,7 +6876,18 @@ function _drawFit(ctx, v, W, H) {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
 }
 
+let _pendingHL = null;   // a four/six clip still recording its 2.3 s sting tail
 function saveClip(isHighlight, highlightMeta) {
+  const _m = highlightMeta || {};
+  if(_pendingHL && !_m._stung) { clearTimeout(_pendingHL.t); const pm = _pendingHL.m; _pendingHL = null; saveClip(true, pm); }   // next ball came early: save the highlight first
+  if(_m._stung) _pendingHL = null;
+  if(isHighlight && !_m._stung && (_m.type === 'four' || _m.type === 'six' || _m.type === 'wicket')) {
+    const h = state._lastHitter;
+    if(_m.type === 'wicket') { const d = Object.assign({}, typeof wktData === 'object' ? wktData : {}); const out = (state.battingCard || []).find(b => b.name === d.dismissed);
+      _startSting('out', d.dismissed || _m.batsman, [out ? out.runs + ' (' + out.balls + ')' : '', _dismissLine(d)].filter(Boolean).join('  ·  ')); }
+    else _startSting(_m.type, h && h.name || _m.batsman, h ? h.runs + ' (' + h.balls + ')' : '');
+    if(_m.type !== 'wicket' && _mediaRecorder) { const m2 = Object.assign({}, _m, { _stung: 1 }); _pendingHL = { m: m2, t: setTimeout(() => saveClip(true, m2), 2300) }; return; }
+  }
   if(!_mediaRecorder) { if(state.recordingEnabled && _cameraStream) startRecording(); return; }   // recording had died: start again
   if(window._cancelCanvasDraw) window._cancelCanvasDraw();
 
@@ -6870,7 +6940,7 @@ async function _trimAndUploadHighlight(blob, ext, meta, matchId) {
     if(ext === 'mp4') {
       let skipEnd = 0;
       if(meta.type === 'wicket' && window._wktTapAt) skipEnd = Math.max(0, (Date.now() - window._wktTapAt) / 1000 - 2);
-      const r = bcTrimFmp4(await blob.arrayBuffer(), 11, Math.min(skipEnd, 60));
+      const r = bcTrimFmp4(await blob.arrayBuffer(), meta._stung ? 13 : 11, Math.min(skipEnd, 60));
       if(r.dur) meta.dur = r.dur;
       if(r.trimmed) out = new Blob([r.buf], { type: blob.type || 'video/mp4' });
     }
@@ -6985,8 +7055,7 @@ function playClip(index) {
   const counter = document.getElementById('clip-player-counter');
   vid.src = clip.url;
   vid.playbackRate = 1;
-  _clipZoomScale = 1;
-  vid.style.transform = 'scale(1)';
+  _clipZoomScale = 1; _clipApplyZoom();
   setPlaybackSpeed(1);
   label.textContent = clip.label + ' ✏️';
   if(counter) counter.textContent = (index + 1) + '/' + _recentClips.length;
@@ -7008,7 +7077,7 @@ function playClip(index) {
 
 function setPlaybackSpeed(speed) {
   const vid = document.getElementById('clip-player-video');
-  if(vid) vid.playbackRate = speed;
+  if(vid) { vid.defaultPlaybackRate = speed; vid.playbackRate = speed; }
   document.querySelectorAll('.speed-btn').forEach(btn => {
     btn.style.background = 'rgba(255,255,255,0.15)';
   });
@@ -7111,25 +7180,22 @@ function formatClipTime(sec) {
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const dist = Math.sqrt(dx*dx + dy*dy);
       _clipZoomScale = Math.min(5, Math.max(1, _clipZoomStartScale * (dist / _clipZoomStartDist)));
-      const vid = document.getElementById('clip-player-video');
-      if(vid) vid.style.transform = 'scale(' + _clipZoomScale + ')';
+      _clipApplyZoom();
     }
   }, {passive:false});
   wrap.addEventListener('touchend', function(e) {
-    if(e.touches.length < 2 && _clipZoomScale < 1.1) {
-      _clipZoomScale = 1;
-      const vid = document.getElementById('clip-player-video');
-      if(vid) vid.style.transform = 'scale(1)';
-    }
+    if(e.touches.length < 2 && _clipZoomScale < 1.1) { _clipZoomScale = 1; _clipApplyZoom(); }
   });
+  let _panFrom = null;
+  wrap.addEventListener('touchstart', function(e) { if(e.touches.length === 1 && _clipZoomScale > 1.05) _panFrom = { x: e.touches[0].clientX - _clipPan.x, y: e.touches[0].clientY - _clipPan.y }; }, {passive:true});
+  wrap.addEventListener('touchmove', function(e) { if(e.touches.length === 1 && _panFrom && _clipZoomScale > 1.05) { e.preventDefault(); _clipPan.x = e.touches[0].clientX - _panFrom.x; _clipPan.y = e.touches[0].clientY - _panFrom.y; _clipApplyZoom(); } }, {passive:false});
+  wrap.addEventListener('touchend', function() { _panFrom = null; });
   let lastTap = 0;
   wrap.addEventListener('touchend', function(e) {
     if(e.touches.length > 0) return;
     const now = Date.now();
     if(now - lastTap < 300) {
-      _clipZoomScale = _clipZoomScale > 1.1 ? 1 : 2.5;
-      const vid = document.getElementById('clip-player-video');
-      if(vid) vid.style.transform = 'scale(' + _clipZoomScale + ')';
+      _clipZoomScale = _clipZoomScale > 1.1 ? 1 : 2.5; _clipApplyZoom();
     }
     lastTap = now;
   });
@@ -7137,6 +7203,64 @@ function formatClipTime(sec) {
 
 
 let _thirdUmpireActive = false;
+
+// ---- replay tools: zoom + pan, frame-by-frame, snapshot ----
+let _clipPan = { x: 0, y: 0 }, _clipFps = 30;
+function _clipApplyZoom() {
+  const vid = document.getElementById('clip-player-video'); if (!vid) return;
+  if (_clipZoomScale <= 1.01) { _clipZoomScale = 1; _clipPan = { x: 0, y: 0 }; }
+  const lim = (vid.clientWidth || 300) * (_clipZoomScale - 1) / 2, limY = (vid.clientHeight || 300) * (_clipZoomScale - 1) / 2;
+  _clipPan.x = Math.max(-lim, Math.min(lim, _clipPan.x)); _clipPan.y = Math.max(-limY, Math.min(limY, _clipPan.y));
+  vid.style.transform = 'translate(' + _clipPan.x + 'px,' + _clipPan.y + 'px) scale(' + _clipZoomScale + ')';
+  const b = document.getElementById('pb-zoom'); if (b) b.textContent = '\u{1F50D} ' + (Math.round(_clipZoomScale * 10) / 10) + '×';
+}
+function cycleClipZoom() { _clipZoomScale = _clipZoomScale < 1.5 ? 2 : _clipZoomScale < 2.5 ? 3 : 1; _clipApplyZoom(); }
+function stepClipFrame(dir) {
+  const vid = document.getElementById('clip-player-video'); if (!vid || !isFinite(vid.duration)) return;
+  vid.pause();
+  vid.currentTime = Math.max(0, Math.min(vid.duration - 0.001, vid.currentTime + dir / (_clipFps || 30)));
+}
+// learn the clip's real frame rate (phones record 24-60 fps) so one tap = one frame
+(function() {
+  const vid = document.getElementById('clip-player-video'); if (!vid || !vid.requestVideoFrameCallback) return;
+  let last = null, n = 0;
+  const tick = (now, md) => { if (last && md.mediaTime > last.t && md.presentedFrames > last.f && vid.playbackRate >= 0.99) {
+      const f = (md.presentedFrames - last.f) / (md.mediaTime - last.t); if (f > 10 && f < 130) { _clipFps = Math.round((_clipFps * n + f) / (n + 1)); n = Math.min(n + 1, 20); } }
+    last = { t: md.mediaTime, f: md.presentedFrames }; vid.requestVideoFrameCallback(tick); };
+  vid.requestVideoFrameCallback(tick);
+})();
+function snapshotClip() {
+  const vid = document.getElementById('clip-player-video'); if (!vid || !vid.videoWidth) { showToast('Nothing to save yet'); return; }
+  const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
+  c.getContext('2d').drawImage(vid, 0, 0);
+  c.toBlob(b => { if (b) _saveToGallery(b, 'review_' + Date.now() + '.jpg', 'image/jpeg'); else showToast('Could not save the frame'); }, 'image/jpeg', 0.92);
+}
+// A recorded webm reports no length until you seek past its end; then open the review on its last 10 seconds, at half speed.
+function _reviewOpenAtEnd(vid) {
+  const go = () => { const d = vid.duration; vid.currentTime = isFinite(d) ? Math.max(0, d - 10) : 0; setPlaybackSpeed(0.5); vid.play().catch(() => {}); };
+  vid.addEventListener('loadedmetadata', function once() { vid.removeEventListener('loadedmetadata', once);
+    if (isFinite(vid.duration) && vid.duration > 0) return go();
+    vid.currentTime = 1e7;
+    vid.addEventListener('timeupdate', function fix() { vid.removeEventListener('timeupdate', fix); go(); });
+  });
+}
+// The dramatic reveal: a short pause, then the word fills the screen (spoken + vibrate), then the score is changed.
+function _tuReveal(verdict, then) {
+  const W = { out: ['OUT', '#dc2626'], not_out: ['NOT OUT', '#16a34a'], wide: ['WIDE', '#7c3aed'], noball: ['NO BALL', '#7c3aed'] }[verdict] || ['', '#333'];
+  let el = document.getElementById('tu-reveal'); if (el) el.remove();
+  el = document.createElement('div'); el.id = 'tu-reveal';
+  el.style.cssText = 'position:fixed;inset:0;z-index:400;background:radial-gradient(circle at 50% 45%,#1e293b,#05080f);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:var(--font-score)';
+  el.innerHTML = '<div style="font-size:14px;letter-spacing:.3em;font-weight:800;color:#94a3b8;font-family:var(--font-body)">THIRD UMPIRE</div><div id="tu-word" style="margin-top:18px;font-size:30px;letter-spacing:.4em;color:#64748b">● ● ●</div>';
+  document.body.appendChild(el);
+  setTimeout(() => {
+    const w = document.getElementById('tu-word'); if (!w) return;
+    w.style.cssText = 'margin-top:18px;font-size:clamp(64px,22vw,120px);font-weight:900;line-height:1;padding:10px 26px;border-radius:18px;background:' + W[1] + ';box-shadow:0 0 60px ' + W[1] + '88;animation:tuPop .35s cubic-bezier(.2,1.4,.4,1)';
+    w.textContent = W[0];
+    try { if (navigator.vibrate) navigator.vibrate(verdict === 'out' ? [80, 60, 160] : 60); } catch (e) {}
+    try { if (window.speechSynthesis && state.soundEnabled !== false) { const u = new SpeechSynthesisUtterance(W[0].toLowerCase()); u.rate = 0.9; speechSynthesis.speak(u); } } catch (e) {}
+    setTimeout(() => { el.remove(); then && then(); }, 1400);
+  }, 1300);
+}
 
 function closeClipPlayer(e) {
   if(e && e.target && e.target.tagName === 'VIDEO') return;
@@ -7153,6 +7277,7 @@ function closeClipPlayer(e) {
 }
 
 function triggerThirdUmpire() {
+  if(_pendingHL) { clearTimeout(_pendingHL.t); _pendingHL = null; }   // reviewing a six right away: the review clip has it
   if(!state.recordingEnabled || !_mediaRecorder) {
     showToast('Recording not active');
     return;
@@ -7187,15 +7312,14 @@ function triggerThirdUmpire() {
       const counter = document.getElementById('clip-player-counter');
       vid.src = clip.url;
       vid.playbackRate = 1;
-      _clipZoomScale = 1;
-      vid.style.transform = 'scale(1)';
+      _clipZoomScale = 1; _clipApplyZoom();
       setPlaybackSpeed(1);
       label.textContent = clip.label + ' ✏️';
       if(counter) counter.textContent = _recentClips.length + '/' + _recentClips.length;
       overlay.style.display = 'block';
       const panel = document.getElementById('third-umpire-panel');
       if(panel) panel.style.display = 'block';
-      vid.play();
+      _reviewOpenAtEnd(vid);
       // Start recording next ball immediately in background
       if(state.recordingEnabled && _cameraStream) startRecording();
     } catch(err) {
@@ -7220,12 +7344,12 @@ function thirdUmpireDecision(verdict) {
   if(vid) { vid.pause(); vid.src = ''; }
   if(overlay) overlay.style.display = 'none';
   _currentClipIndex = -1;
-  if(verdict === 'out') {
-    showToast('3rd Umpire: OUT');
-    showWicketModal();
-  } else {
-    showToast('3rd Umpire: NOT OUT — continue play');
-  }
+  _tuReveal(verdict, () => {
+    if(verdict === 'out') showWicketModal();
+    else if(verdict === 'wide') showWideModal();
+    else if(verdict === 'noball') showNoBallModal();
+    else showToast('3rd Umpire: NOT OUT — continue play');
+  });
 }
 
 function downloadCurrentClip() {
@@ -7237,6 +7361,7 @@ function downloadCurrentClip() {
 }
 
 function stopCamera() {
+  if(_pendingHL) { clearTimeout(_pendingHL.t); _pendingHL = null; }
   if(window._cancelCanvasDraw) { window._cancelCanvasDraw(); window._cancelCanvasDraw = null; }
   _canvasInterval = null;
   if(_mediaRecorder && _mediaRecorder.state === 'recording') {
@@ -8106,6 +8231,7 @@ function unstickGame() {
 }
 
 async function scoreBall(runs) {
+  state._lastHitter = state.onStrike ? { name: state.onStrike.name, runs: (state.onStrike.runs || 0) + runs, balls: (state.onStrike.balls || 0) + 1 } : null;
   if(!state.bowler) { setPendingRetry(() => scoreBall(runs)); showBowlerPicker(); return; }
   if(state.pendingRequest) return;
   if(runs === 0) { playCueSound('dot'); cueVibrate('dot'); }
@@ -8349,6 +8475,7 @@ function selectNewBat(btnEl, name) {
 
 async function doConfirmWicket(newBat) {
   hideModal('modal-wicket');
+  state._wktBowler = state.bowler && state.bowler.name || '';   // the over may end with this ball: keep the bowler for "c X b Y"
   if(!state.bowler) { setPendingRetry(() => doConfirmWicket(newBat)); showBowlerPicker(); return; }
   showCelebration('wicket');
   try { const _d = [state.onStrike, state.nonStriker].find(b => b && b.name === wktData.dismissed);   // BC-BURSTS: out without scoring
@@ -9675,8 +9802,9 @@ function showProVideoModal(matchId, teamA, teamB, winner, date) {
       </div>
       <div style="background:rgba(255,255,255,0.06);border-radius:12px;padding:14px;margin-bottom:16px">
         <div style="color:rgba(255,255,255,0.7);font-size:12px;line-height:1.7">
-          ✅ All fours, sixes & wickets compiled<br>
-          ✅ Processed on your device — 100% free<br>
+          ✅ Intro with both teams, a title card for every four, six &amp; wicket<br>
+          ✅ Slow-motion replay of every six and wicket, ending with Player of the match<br>
+          ✅ Made on your phone — 100% free. Takes about as long as the video: keep the screen open<br>
           ✅ No internet API needed<br>
           ✅ Final MP4 ready to save & share
         </div>
@@ -9880,6 +10008,175 @@ async function _mp4Concat(clips, onProgress) {
   return out.buffer;
 }
 
+// ===== PRO HIGHLIGHTS VIDEO: drawn on the phone (intro, a title card per moment, slow-motion replays, ending, music) =====
+// Plays each clip into a canvas and records the canvas, so it takes about as long as the video itself.
+const PRO_COL = { six: ['SIX', '#ff2d87', '#ffd1e6'], four: ['FOUR', '#ff6a00', '#ffe0c2'], wicket: ['WICKET', '#e11d48', '#fecdd3'], highlight: ['MOMENT', '#00c2d1', '#a5f3fc'] };
+function _proMusic(ac, dest, style) {
+  // A simple original beat made on the phone (no music files, nothing to licence). epic / drums / chill.
+  const bpm = style === 'chill' ? 88 : style === 'drums' ? 128 : 116, beat = 60 / bpm;
+  const out = ac.createGain(); out.gain.value = 0.3; out.connect(dest);
+  const noise = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const kick = t => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.18); g.gain.setValueAtTime(style === 'chill' ? 0.5 : 0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.32); };
+  const hit = (t, f, len, vol, type) => { const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; fl.type = type; fl.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(fl); fl.connect(g); g.connect(out); s.start(t); s.stop(t + len + 0.02); };
+  const CH = [[220, 261.6, 329.6], [174.6, 220, 261.6], [130.8, 164.8, 196], [196, 246.9, 293.7]];   // Am F C G
+  const pad = (t, bar) => { const ch = CH[bar % 4], len = beat * 4; ch.forEach(fq => { const o = ac.createOscillator(), fl = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = style === 'chill' ? 'triangle' : 'sawtooth'; o.frequency.value = fq / (style === 'epic' ? 2 : 1); fl.type = 'lowpass'; fl.frequency.value = style === 'chill' ? 900 : 700;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(style === 'drums' ? 0.03 : 0.07, t + 0.4); g.gain.linearRampToValueAtTime(0.0001, t + len); o.connect(fl); fl.connect(g); g.connect(out); o.start(t); o.stop(t + len + 0.05); }); };
+  let next = ac.currentTime + 0.1, n = 0, stop = false;
+  const tick = () => { if (stop) return; while (next < ac.currentTime + 0.6) { const b = n % 4;
+      if (style === 'chill') { if (b === 0) kick(next); if (b === 2) hit(next, 2500, 0.08, 0.15, 'bandpass'); }
+      else { kick(next); if (style === 'drums' && b === 2) kick(next + beat / 2); if (b === 1 || b === 3) hit(next, 1800, 0.16, 0.45, 'bandpass'); hit(next + beat / 2, 8000, 0.04, style === 'drums' ? 0.22 : 0.12, 'highpass'); if (style === 'drums') hit(next, 8000, 0.03, 0.12, 'highpass'); }
+      if (b === 0) pad(next, Math.floor(n / 4)); next += beat; n++; } setTimeout(tick, 150); };
+  tick();
+  return { gain: out.gain, stop: () => { stop = true; } };
+}
+function _proRR(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function _proFace(ctx, im, name, x, y, r, ring) {
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r + Math.max(2, r * 0.08), 0, Math.PI * 2); ctx.fillStyle = ring || '#fff'; ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
+  if (im) { const k = Math.max(r * 2 / im.naturalWidth, r * 2 / im.naturalHeight); ctx.drawImage(im, x - im.naturalWidth * k / 2, y - im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k); }
+  else { ctx.fillStyle = '#1f2937'; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.fillStyle = '#fff'; ctx.font = '800 ' + Math.round(r) + 'px -apple-system,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((name || '?')[0].toUpperCase(), x, y + 2); }
+  ctx.restore();
+}
+function _proFit(ctx, v, W, H, zoom) { const vw = v.videoWidth || W, vh = v.videoHeight || H, k = Math.max(W / vw, H / vh) * (zoom || 1); ctx.drawImage(v, (W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k); }
+function _proText(ctx, t, x, y, size, weight, color, align, maxW) { ctx.font = weight + ' ' + Math.round(size) + 'px -apple-system,Segoe UI,sans-serif'; ctx.fillStyle = color; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle';
+  let s = String(t); if (maxW) while (s.length > 3 && ctx.measureText(s).width > maxW) s = s.slice(0, -2); ctx.fillText(s === String(t) ? s : s + '…', x, y); }
+
+async function _proRender(matchId, onProgress, opts) {
+  opts = opts || {};
+  const [hl, sc, lv] = await Promise.all([apiCall('get_highlights', { match_id: matchId }).catch(() => ({})), apiCall('get_scorecard', { match_id: matchId }), apiCall('get_live_view', { match_id: matchId }).catch(() => null)]);
+  if (!_homePlayers) await _loadPlayers();
+  let clips = ((hl && hl.highlights) || []).map(c => c && c.url_s ? Object.assign({}, c, { url: c.url_s }) : c).filter(c => c && c.url).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+  if (!clips.length) throw new Error('No highlight clips yet. Turn on the camera while scoring: every four, six and wicket is saved.');
+  if (clips.length > 14) { const big = clips.filter(c => c.type !== 'four'); clips = (big.length >= 14 ? big.slice(-14) : big.concat(clips.filter(c => c.type === 'four').slice(-(14 - big.length)))).sort((a, b) => a.timestamp - b.timestamp); }
+  const m = sc.match || {}, inns = sc.innings || [];
+  // download (a downloaded copy draws without CORS trouble)
+  const vids = [];
+  for (let i = 0; i < clips.length; i++) {
+    onProgress('Downloading clip ' + (i + 1) + ' of ' + clips.length + '…', 0);
+    try { const r = await fetch(clips[i].url); if (!r.ok) throw 0; const u = URL.createObjectURL(await r.blob());
+      const v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = u; v.crossOrigin = 'anonymous';
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; setTimeout(rej, 15000); });
+      vids.push({ v, c: clips[i], u });
+    } catch (e) { /* skip a clip that will not load */ }
+  }
+  if (!vids.length) throw new Error('Could not load the clips');
+  // faces
+  const faceOf = {}; const names = new Set();
+  inns.forEach(i => (i.batting || []).concat(i.bowling || []).forEach(b => names.add(b.name))); vids.forEach(x => names.add(x.c.batsman));
+  let mvp = []; try { mvp = computeMVP(inns); } catch (e) {}
+  if (mvp[0]) names.add(mvp[0].name);
+  await Promise.all([...names].filter(Boolean).map(n => new Promise(res => { const pl = (_homePlayers || []).find(x => (x.name || '').toLowerCase() === n.toLowerCase());
+    const src = _avSrc(n, pl && pl.avatar); if (!src.img) return res(); const im = new Image(); im.onload = () => { faceOf[n.toLowerCase()] = im; res(); }; im.onerror = res; im.src = src.img; setTimeout(res, 4000); })));
+  const face = n => faceOf[String(n || '').toLowerCase()] || null;
+  const squad = team => { const i = inns.find(x => x.batting_team === team); return i ? (i.batting || []).map(b => b.name) : []; };
+  // canvas: the clips' shape
+  const v0 = vids[0].v, land = (v0.videoWidth || 16) >= (v0.videoHeight || 9);
+  const W = land ? 1280 : 720, H = land ? 720 : 1280, U = Math.min(W, H) / 720;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d', { alpha: false });
+  window._proCanvas = cv;
+  // audio: each clip's own sound + the beat underneath
+  const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); await ac.resume().catch(() => {});
+  const dest = ac.createMediaStreamDestination();
+  vids.forEach(x => { try { const s = ac.createMediaElementSource(x.v); s.connect(dest); } catch (e) {} });
+  const music = _proMusic(ac, dest, window._proMusicStyle || 'epic');
+  const duck = (on) => { try { music.gain.setTargetAtTime(on ? 0.1 : 0.3, ac.currentTime, 0.25); } catch (e) {} };
+  const stream = cv.captureStream(30); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : { videoBitsPerSecond: 5000000 });
+  const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  let wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  // rough length, for the progress bar
+  const total = 3.2 + vids.reduce((t, x) => t + 1.4 + (x.v.duration && isFinite(x.v.duration) ? x.v.duration : 12) + (x.c.type === 'six' || x.c.type === 'wicket' ? 5.5 : 0), 0) + 4.5;
+  let done = 0; const t0 = performance.now();
+  const prog = label => onProgress(label, Math.min(0.99, (performance.now() - t0) / 1000 / total));
+  rec.start(500);
+  const scene = (ms, draw, label) => new Promise(res => { const s0 = performance.now();
+    const step = () => { const t = performance.now() - s0; draw(Math.min(1, t / ms), t); prog(label); if (t >= ms) return res(); setTimeout(step, 33); }; step(); });
+  const bg = (a, b) => { const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, a); g.addColorStop(1, b); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };
+  const ease = x => 1 - Math.pow(1 - x, 3);
+  const date = m.created_at ? new Date(m.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const result = lv && lv.status_line && lv.match && lv.match.status === 'completed' ? lv.status_line : (m.winner ? m.winner + ' won' : '');
+
+  // ---- 1. intro ----
+  await scene(3200, (p, t) => {
+    bg('#052e16', '#0b1120');
+    for (let i = 0; i < 6; i++) { ctx.globalAlpha = 0.06; ctx.fillStyle = '#22c55e'; ctx.fillRect(((t / 6 + i * 260) % (W + 400)) - 200, 0, 90 * U, H); } ctx.globalAlpha = 1;
+    const a = ease(Math.min(1, p * 2.2));
+    _proText(ctx, 'MATCH HIGHLIGHTS', W / 2, H * 0.14, 26 * U, '800', 'rgba(187,247,208,' + a + ')');
+    const teams = [m.team_a, m.team_b], cx = [W * 0.27, W * 0.73];
+    teams.forEach((tm, k) => { const x = cx[k] + (k ? 1 : -1) * (1 - a) * W * 0.3, y = H * (land ? 0.42 : 0.38);
+      _proText(ctx, tm || '', x, y, 46 * U, '900', '#fff', 'center', W * 0.42);
+      const sq = squad(tm).slice(0, 5); sq.forEach((n, j) => _proFace(ctx, face(n), n, x + (j - (sq.length - 1) / 2) * 50 * U, y + 70 * U, 22 * U, '#14532d')); });
+    _proText(ctx, 'VS', W / 2, H * (land ? 0.42 : 0.38), 30 * U, '900', 'rgba(253,230,138,' + a + ')');
+    _proText(ctx, [m.ground && m.ground.name, date, m.overs ? m.overs + ' overs' : ''].filter(Boolean).join('  ·  '), W / 2, H * (land ? 0.72 : 0.6), 22 * U, '600', 'rgba(255,255,255,' + 0.8 * a + ')');
+    if (result) { ctx.globalAlpha = Math.max(0, (p - 0.4) / 0.6); _proRR(ctx, W / 2 - 300 * U, H * (land ? 0.8 : 0.68), 600 * U, 56 * U, 28 * U); ctx.fillStyle = '#f59e0b'; ctx.fill(); _proText(ctx, '\u{1F3C6} ' + result, W / 2, H * (land ? 0.8 : 0.68) + 28 * U, 24 * U, '800', '#1a1a2e', 'center', 570 * U); ctx.globalAlpha = 1; }
+  }, 'Intro');
+
+  // ---- 2. each moment ----
+  for (let i = 0; i < vids.length; i++) {
+    const { v, c } = vids[i], C = PRO_COL[c.type] || PRO_COL.highlight;
+    const who = c.batsman || '', line = [c.over_label ? 'over ' + c.over_label : '', c.bowler ? 'off ' + c.bowler : ''].filter(Boolean).join('  ·  ');
+    v.currentTime = 0; await new Promise(r => { v.onseeked = r; setTimeout(r, 800); });
+    // title card over the first frame
+    duck(false);
+    await scene(1400, p => {
+      _proFit(ctx, v, W, H, 1.04); ctx.fillStyle = 'rgba(5,8,15,0.62)'; ctx.fillRect(0, 0, W, H);
+      const a = ease(Math.min(1, p * 2.5)), cw = Math.min(W * 0.84, 760 * U), ch = 150 * U, x = W / 2 - cw / 2 - (1 - a) * W * 0.5, y = H / 2 - ch / 2;
+      _proRR(ctx, x, y, cw, ch, 26 * U); const g = ctx.createLinearGradient(x, 0, x + cw, 0); g.addColorStop(0, C[1]); g.addColorStop(1, 'rgba(10,8,30,0.95)'); ctx.fillStyle = g; ctx.shadowColor = C[1]; ctx.shadowBlur = 40 * U; ctx.fill(); ctx.shadowBlur = 0;
+      _proFace(ctx, face(who), who, x + 80 * U, y + ch / 2, 52 * U, C[2]);
+      _proText(ctx, C[0], x + 160 * U, y + ch * 0.36, 54 * U, '900', '#fff', 'left');
+      _proText(ctx, [who, line].filter(Boolean).join('  ·  '), x + 160 * U, y + ch * 0.72, 22 * U, '700', C[2], 'left', cw - 180 * U);
+      _proText(ctx, (i + 1) + ' / ' + vids.length, W - 30 * U, 30 * U, 18 * U, '700', 'rgba(255,255,255,0.7)', 'right');
+    }, 'Moment ' + (i + 1) + ' of ' + vids.length);
+    // the clip
+    duck(true); v.playbackRate = 1; v.defaultPlaybackRate = 1;
+    try { await v.play(); } catch (e) {}
+    await new Promise(res => { const s0 = performance.now(); const step = () => {
+        _proFit(ctx, v, W, H); _proRR(ctx, 20 * U, 20 * U, 170 * U, 44 * U, 22 * U); ctx.fillStyle = C[1]; ctx.fill(); _proText(ctx, C[0] + (who ? '  ' + who.split(' ')[0] : ''), 105 * U, 42 * U, 18 * U, '800', '#fff', 'center', 160 * U);
+        prog('Moment ' + (i + 1) + ' of ' + vids.length);
+        if (v.ended || v.paused || performance.now() - s0 > 40000) return res(); setTimeout(step, 33); }; step(); });
+    // slow-motion replay of the moment itself, for sixes and wickets
+    const D = isFinite(v.duration) && v.duration > 0 ? v.duration : v.currentTime;
+    if ((c.type === 'six' || c.type === 'wicket') && D > 3) {
+      v.currentTime = Math.max(0, D - (c.type === 'six' ? 5.3 : 3.2)); await new Promise(r => { v.onseeked = r; setTimeout(r, 800); });
+      v.playbackRate = 0.5; v.defaultPlaybackRate = 0.5; const stopAt = c.type === 'six' ? D - 2.3 : D;   // a six clip ends with 2.3 s of sting: replay the shot, not the sting
+      try { await v.play(); } catch (e) {}
+      await new Promise(res => { const s0 = performance.now(); const step = () => { const q = Math.min(1, (performance.now() - s0) / 5500);
+          _proFit(ctx, v, W, H, 1.18 + 0.06 * q); ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(0, 0, W, H);
+          _proRR(ctx, W - 210 * U, 20 * U, 190 * U, 44 * U, 22 * U); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fill(); _proText(ctx, '▶▶ REPLAY ½×', W - 115 * U, 42 * U, 18 * U, '800', '#fde68a');
+          prog('Replay');
+          if (v.ended || v.currentTime >= stopAt || performance.now() - s0 > 9000) { v.pause(); return res(); } setTimeout(step, 33); }; step(); });
+      v.playbackRate = 1; v.defaultPlaybackRate = 1;
+    }
+    v.pause();
+  }
+
+  // ---- 3. ending ----
+  duck(false);
+  const top = mvp[0];
+  await scene(4500, (p, t) => {
+    bg('#0b1120', '#052e16');
+    const a = ease(Math.min(1, p * 2));
+    if (result) _proText(ctx, result, W / 2, H * 0.16, 40 * U, '900', '#fff', 'center', W * 0.9);
+    const iA = inns[0], iB = inns[1];
+    _proText(ctx, [iA ? iA.batting_team + ' ' + iA.total_runs + '/' + iA.total_wickets : '', iB ? iB.batting_team + ' ' + iB.total_runs + '/' + iB.total_wickets : ''].filter(Boolean).join('   ·   '), W / 2, H * 0.25, 24 * U, '700', 'rgba(187,247,208,0.95)', 'center', W * 0.9);
+    if (top) { const y = H * (land ? 0.58 : 0.52), r = (land ? 90 : 110) * U * (0.7 + 0.3 * a);
+      _proText(ctx, '\u{1F3C6} PLAYER OF THE MATCH', W / 2, y - r - 40 * U, 22 * U, '800', '#fde68a');
+      _proFace(ctx, face(top.name), top.name, W / 2, y, r, '#f59e0b');
+      _proText(ctx, top.name, W / 2, y + r + 42 * U, 40 * U, '900', '#fff', 'center', W * 0.9);
+      _proText(ctx, top.line || '', W / 2, y + r + 84 * U, 22 * U, '600', 'rgba(255,255,255,0.8)', 'center', W * 0.9); }
+    _proText(ctx, 'Scored with Box Cricket', W / 2, H - 34 * U, 18 * U, '600', 'rgba(255,255,255,0.5)');
+    ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0, (p - 0.85) / 0.15) + ')'; ctx.fillRect(0, 0, W, H);
+  }, 'Ending');
+
+  await new Promise(r => { rec.onstop = r; rec.stop(); });
+  music.stop(); try { ac.close(); } catch (e) {} try { wake && wake.release(); } catch (e) {}
+  vids.forEach(x => URL.revokeObjectURL(x.u));
+  onProgress('Done', 1);
+  return new Blob(chunks, { type: (rec.mimeType || mime || 'video/webm').split(';')[0] });
+}
+
 async function _startProVideo(matchId, teamA, teamB, winner, date) {
   const btn = document.getElementById('pro-video-btn');
   if(btn) { btn.disabled = true; btn.textContent = 'Generating…'; }
@@ -9898,9 +10195,17 @@ async function _startProVideo(matchId, teamA, teamB, winner, date) {
       return;
     }
     _proStatus(`✅ Found ${clips.length} clip${clips.length>1?'s':''}. Starting…`);
-    const outBuf = await _mp4Concat(clips, msg => _proStatus(msg));
+    let blob = null;
+    if(typeof MediaRecorder !== 'undefined' && HTMLCanvasElement.prototype.captureStream) {
+      try {
+        blob = await _proRender(matchId, (msg, p) => _proStatus((p > 0 && p < 1 ? '🎬 ' + Math.round(p * 100) + '% · ' : '') + msg + (p > 0 && p < 1 ? ' — keep this screen open' : '')));
+      } catch(re) { if(/No highlight clips/.test(re.message)) throw re; console.warn('render failed, stitching instead', re); blob = null; }
+    }
+    if(!blob || !blob.size) {
+      const outBuf = await _mp4Concat(clips, msg => _proStatus(msg));
+      blob = new Blob([outBuf], { type: 'video/mp4' });
+    }
     _proStatus('✅ Done!');
-    const blob = new Blob([outBuf], { type: 'video/mp4' });
     const blobUrl = URL.createObjectURL(blob);
     _showProVideoResultLocal(blobUrl, blob);
   } catch(e) {
@@ -9929,12 +10234,13 @@ function _showProVideoResultLocal(blobUrl, blob) {
       </button>
     </div>`;
   document.getElementById('pro-save-btn').onclick = async () => {
-    const file = new File([blob], 'cricket_highlights.mp4', { type: 'video/mp4' });
+    const _ext = /webm/.test(blob.type) ? 'webm' : 'mp4';
+    const file = new File([blob], 'cricket_highlights.' + _ext, { type: blob.type || 'video/mp4' });
     if(navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: '🏏 Match Highlights' }); return; } catch(e) { if(e.name==='AbortError') return; }
     }
     const a = document.createElement('a');
-    a.href = blobUrl; a.download = 'cricket_highlights.mp4';
+    a.href = blobUrl; a.download = 'cricket_highlights.' + _ext;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     showToast('Video downloading…');
   };
@@ -12237,7 +12543,7 @@ function _lvPaint(animate) {
   };
   const rv = d.current && d.current.review;
   const review = !isLive || !rv ? '' : rv.active ? '<div class="lv-review wait">📺 THIRD UMPIRE — decision awaited</div>'
-    : rv.verdict === 'out' ? '<div class="lv-review out">THIRD UMPIRE: OUT</div>' : rv.verdict === 'not_out' ? '<div class="lv-review notout">THIRD UMPIRE: NOT OUT</div>' : '';
+    : rv.verdict === 'out' ? '<div class="lv-review out">THIRD UMPIRE: OUT</div>' : rv.verdict === 'not_out' ? '<div class="lv-review notout">THIRD UMPIRE: NOT OUT</div>' : rv.verdict === 'wide' ? '<div class="lv-review notout">THIRD UMPIRE: WIDE</div>' : rv.verdict === 'noball' ? '<div class="lv-review notout">THIRD UMPIRE: NO BALL</div>' : '';
   const meta = [];
   if(cur && cur.balls > 0 && !isDone) meta.push('CRR <b>' + cur.rr.toFixed(2) + '</b>');
   if(d.rrr != null && isLive) meta.push('REQ <b>' + d.rrr.toFixed(2) + '</b>');
