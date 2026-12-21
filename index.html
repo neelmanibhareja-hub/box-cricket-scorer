@@ -3768,6 +3768,105 @@ function qtFlip() {
   }, 2100);
 }
 
+// ===== THE TOSS: who calls → HEADS / TAILS → a gold coin spins up and lands → winner chooses bat or bowl =====
+const TOSS_CSS = `<style>
+.tz{flex:1;display:flex;flex-direction:column;min-height:0;background:radial-gradient(120% 70% at 50% 0%,#12301e 0%,var(--bg) 60%)}
+.tz-vs{display:flex;align-items:center;justify-content:center;gap:14px;padding:18px 16px 6px}
+.tz-team{flex:1;max-width:170px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 8px;border-radius:18px;border:2px solid transparent;background:rgba(255,255,255,.04);color:var(--text);font:inherit;cursor:pointer;touch-action:manipulation;transition:transform .15s,border-color .2s,background .2s}
+.tz-team:active{transform:scale(.96)}.tz-team.on{border-color:var(--tc);background:color-mix(in srgb,var(--tc) 18%,transparent)}.tz-team.dim{opacity:.45}
+.tz-badge{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-score);font-weight:800;font-size:24px;color:#fff;background:var(--tc);box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 45%,transparent)}
+.tz-tn{font-weight:800;font-size:16px;line-height:1.15;text-align:center;word-break:break-word}
+.tz-vsx{font-family:var(--font-score);font-weight:800;font-size:22px;color:#fde68a;letter-spacing:.05em}
+.tz-q{text-align:center;font-weight:800;font-size:19px;margin:8px 16px 2px}.tz-sub{text-align:center;color:var(--text2);font-size:13.5px;margin:0 16px}
+.tz-stage{position:relative;height:250px;display:flex;align-items:flex-end;justify-content:center;perspective:900px;margin-top:4px}
+.tz-shadow{position:absolute;bottom:14px;left:50%;width:120px;height:16px;margin-left:-60px;border-radius:50%;background:rgba(0,0,0,.45);filter:blur(4px);transition:transform .2s}
+.tz-coin{position:relative;width:132px;height:132px;margin-bottom:28px;transform-style:preserve-3d}
+.tz-face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#7a4b00;
+  background:radial-gradient(circle at 32% 28%,#fff6c9 0%,#ffd75e 22%,#f2b01e 55%,#c98a06 80%,#a86f00 100%);
+  box-shadow:inset 0 0 0 5px #e7a512,inset 0 0 0 9px #ffd96a,inset 0 0 0 11px #b67b02,inset 0 -8px 18px rgba(0,0,0,.25),0 2px 0 #8a5a00}
+.tz-face b{font-family:var(--font-score);font-weight:800;font-size:34px;letter-spacing:.06em;text-shadow:0 1px 0 #ffe99a}.tz-face small{font-size:11px;font-weight:800;letter-spacing:.2em;opacity:.8}
+.tz-face svg{width:46px;height:46px;margin-bottom:2px}.tz-tails{transform:rotateY(180deg)}
+.tz-calls{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:6px 16px 0}
+.tz-call{min-height:64px;border-radius:16px;border:0;font:inherit;font-family:var(--font-score);font-weight:800;font-size:26px;letter-spacing:.06em;cursor:pointer;touch-action:manipulation;color:#3b2500;background:linear-gradient(180deg,#ffd75e,#e9a514);box-shadow:0 4px 0 #a86f00}
+.tz-call.t{color:#fff;background:linear-gradient(180deg,#475569,#1e293b);box-shadow:0 4px 0 #0f172a}.tz-call:active{transform:translateY(3px);box-shadow:0 1px 0 #0f172a}
+.tz-call[disabled]{opacity:.35}
+.tz-res{margin:4px 16px 0;padding:16px;border-radius:18px;text-align:center;color:#fff;background:linear-gradient(135deg,var(--tc),color-mix(in srgb,var(--tc) 35%,#05080f));animation:tzPop .45s cubic-bezier(.2,1.5,.4,1)}
+.tz-res .k{font-size:12px;font-weight:800;letter-spacing:.22em;opacity:.85}.tz-res .w{font-family:var(--font-score);font-weight:800;font-size:34px;line-height:1.05;margin-top:2px}
+.tz-res .c{font-size:13.5px;opacity:.9;margin-top:4px}
+.tz-pick{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 16px 0}
+.tz-pick button{min-height:84px;border-radius:18px;border:2px solid var(--border);background:var(--bg-card);color:var(--text);font:inherit;font-weight:800;font-size:18px;cursor:pointer;touch-action:manipulation;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.tz-pick button span{font-size:28px}.tz-pick button:active{transform:scale(.97);border-color:var(--tc)}
+.tz-links{display:flex;justify-content:center;gap:18px;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.tz-links button{background:none;border:0;color:var(--text2);font:inherit;font-size:13.5px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px}
+@keyframes tzPop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+</style>`;
+const TZ_BAT = '<svg viewBox="0 0 48 48" fill="none" stroke="#7a4b00" stroke-width="3" stroke-linecap="round"><path d="M33 7l8 8-17 17-8-8z" fill="#ffe08a"/><path d="M16 24l-9 9 8 8 9-9"/><circle cx="35" cy="35" r="5" fill="#c2410c" stroke="#7a4b00"/></svg>';
+const TZ_STUMPS = '<svg viewBox="0 0 48 48" fill="none" stroke="#7a4b00" stroke-width="3.2" stroke-linecap="round"><path d="M14 14v26M24 14v26M34 14v26"/><path d="M11 12h12M25 12h12" stroke-width="2.6"/></svg>';
+let _TZ = null;
+// both teams get their score-strip colour; if the two match, the second team takes the next colour
+function _tzCol(n) { const T = _TZ; const c = _teamCol(n); if (T && n === T.B && c === _teamCol(T.A)) { const i = _STRIP_COLS.indexOf(c); return _STRIP_COLS[(i + 1) % _STRIP_COLS.length]; } return c; }
+function _tossInit(A, B, onDone) { _TZ = { A, B, caller: null, call: null, result: null, winner: null, busy: false, onDone }; }
+function _tossHTML() {
+  const T = _TZ, E = _escHtml, ini = n => { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
+  const team = (n, i) => `<button class="tz-team${T.caller === i ? ' on' : T.caller != null && T.caller !== i ? ' dim' : ''}" style="--tc:${_tzCol(n)}" onclick="_tossCaller(${i})" ${T.result ? 'disabled' : ''} aria-label="${E(n)} calls">
+      <span class="tz-badge">${E(ini(n))}</span><span class="tz-tn">${E(n)}</span></button>`;
+  const callerName = T.caller != null ? [T.A, T.B][T.caller] : '';
+  const q = T.result ? '' : T.caller == null ? `<div class="tz-q">Who calls the toss?</div><div class="tz-sub">Tap the team whose captain calls</div>`
+    : `<div class="tz-q">${E(callerName)}, call it!</div><div class="tz-sub">The coin flips as soon as you call</div>`;
+  const W = T.winner, wc = W ? _tzCol(W) : '#16a34a';
+  return `${TOSS_CSS}<div class="tz" id="tz">
+    <div class="tz-vs">${team(T.A, 0)}<span class="tz-vsx">VS</span>${team(T.B, 1)}</div>
+    ${q}
+    <div class="tz-stage"><div class="tz-shadow" id="tz-shadow"></div>
+      <div class="tz-coin" id="tz-coin" style="transform:rotateY(${T.result === 'tails' ? 180 : 0}deg)">
+        <div class="tz-face">${TZ_BAT}<b>HEADS</b></div><div class="tz-face tz-tails">${TZ_STUMPS}<b>TAILS</b></div></div></div>
+    <div id="tz-bottom">${T.result ? _tossResultHTML() : `<div class="tz-calls"><button class="tz-call" id="tz-h" onclick="_tossCall('heads')" ${T.caller == null ? 'disabled' : ''}>HEADS</button><button class="tz-call t" id="tz-t" onclick="_tossCall('tails')" ${T.caller == null ? 'disabled' : ''}>TAILS</button></div>
+      <div class="tz-links"><button onclick="_tossManual()">Tossed a real coin? Pick the winner</button></div>`}</div>
+  </div>`;
+}
+function _tossResultHTML() {
+  const T = _TZ, E = _escHtml, W = T.winner;
+  const how = T.call ? `${E([T.A, T.B][T.caller])} called ${T.call.toUpperCase()} · it’s ${T.result.toUpperCase()}` : 'Picked by hand';
+  return `<div class="tz-res" style="--tc:${_tzCol(W)}"><div class="k">WON THE TOSS</div><div class="w">${E(W)}</div><div class="c">${how}</div></div>
+    <div class="tz-q" style="margin-top:14px;font-size:17px">${E(W)} chose to…</div>
+    <div class="tz-pick" style="--tc:${_tzCol(W)}"><button id="tz-bat" onclick="_tossChoose('bat')"><span>\u{1F3CF}</span>Bat first</button><button id="tz-bowl" onclick="_tossChoose('bowl')"><span>\u26BE</span>Bowl first</button></div>
+    <div class="tz-links"><button onclick="_tossAgain()">Toss again</button></div>`;
+}
+function _tossDraw() { const el = document.getElementById('tz-host'); if (el) el.innerHTML = _tossHTML(); }
+function _tossCaller(i) { if (!_TZ || _TZ.busy || _TZ.result) return; _TZ.caller = i; _tossDraw(); try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} }
+function _tossPing(ac, t, f) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.65); }
+function _tossCall(side) {
+  const T = _TZ; if (!T || T.busy || T.caller == null) return;
+  T.busy = true; T.call = side;
+  const result = (crypto.getRandomValues(new Uint8Array(1))[0] & 1) ? 'heads' : 'tails';
+  document.querySelectorAll('.tz-call').forEach(b => b.disabled = true);
+  const coin = document.getElementById('tz-coin'), sh = document.getElementById('tz-shadow');
+  const spins = 6 + Math.floor(Math.random() * 3), end = spins * 360 + (result === 'tails' ? 180 : 0), D = 1900;
+  let ac = null; try { if ((state.soundEnabled !== false)) { ac = new (window.AudioContext || window.webkitAudioContext)(); _tossPing(ac, ac.currentTime, 2600); } } catch (e) {}
+  const t0 = performance.now();
+  const step = now => { const p = Math.min(1, (now - t0) / D);
+    const rot = end * (1 - Math.pow(1 - p, 2.2)), hgt = Math.sin(Math.PI * Math.min(1, p / 0.86)) * 150 * (p < 0.86 ? 1 : 0);
+    const bounce = p >= 0.86 ? Math.sin(Math.PI * (p - 0.86) / 0.14) * 14 : 0, tilt = 18 * Math.sin(p * Math.PI * 3) * (1 - p);
+    coin.style.transform = `translateY(${-(hgt + bounce)}px) rotateX(${tilt}deg) rotateY(${rot}deg)`;
+    sh.style.transform = `scale(${1 - (hgt / 150) * 0.55})`; sh.style.opacity = String(1 - (hgt / 150) * 0.6);
+    if (p < 1) return requestAnimationFrame(step);
+    try { navigator.vibrate && navigator.vibrate([30, 40, 30]); } catch (e) {}
+    try { ac && _tossPing(ac, ac.currentTime, 1900); } catch (e) {}
+    T.result = result; T.winner = (side === result) ? [T.A, T.B][T.caller] : [T.A, T.B][1 - T.caller]; T.busy = false;
+    setTimeout(() => { const b = document.getElementById('tz-bottom'); if (b) b.innerHTML = _tossResultHTML(); document.querySelectorAll('.tz-team').forEach((x, i) => { x.classList.toggle('on', [T.A, T.B][i] === T.winner); x.classList.toggle('dim', [T.A, T.B][i] !== T.winner); }); document.querySelectorAll('#tz > .tz-q, #tz > .tz-sub').forEach(e => e.remove()); }, 250);
+  };
+  requestAnimationFrame(step);
+}
+function _tossManual() {
+  const T = _TZ; if (!T) return;
+  const b = document.getElementById('tz-bottom'); if (!b) return;
+  b.innerHTML = `<div class="tz-q" style="font-size:17px">Who won the toss?</div><div class="tz-pick">${[T.A, T.B].map((n, i) => `<button style="--tc:${_tzCol(n)}" onclick="_tossSetWinner(${i})">${_escHtml(n)}</button>`).join('')}</div>
+    <div class="tz-links"><button onclick="_tossDraw()">Back</button></div>`;
+}
+function _tossSetWinner(i) { const T = _TZ; T.result = 'manual'; T.call = null; T.winner = [T.A, T.B][i]; _tossDraw(); document.querySelectorAll('#tz > .tz-q, #tz > .tz-sub').forEach(e => e.remove()); }
+function _tossAgain() { if (!_TZ) return; Object.assign(_TZ, { caller: null, call: null, result: null, winner: null, busy: false }); _tossDraw(); }
+function _tossChoose(choice) { const T = _TZ; if (!T || !T.winner) return; T.onDone && T.onDone(T.winner, choice); }
+
 let tossState = {};
 async function renderToss(matchId) {
   app.innerHTML = `<div class="flex-1 flex items-center justify-center flex-col gap-3"><div class="spin"></div><div class="text-sm" style="color:var(--text2)">Loading…</div></div>`;
@@ -3782,126 +3881,13 @@ async function renderToss(matchId) {
   if(!m.team_a || !m.team_b) { navigate('home'); return; }
   tossState = {matchId};
   app.innerHTML = `
-    <style>
-      .coin-container { perspective: 400px; width: 120px; height: 120px; margin: 0 auto; }
-      .coin { width: 120px; height: 120px; border-radius: 50%; position: relative; transform-style: preserve-3d; transition: transform 0.1s; }
-      .coin.flipping { animation: coinFlip 2s ease-out forwards; }
-      .coin-face { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-        font-weight: 800; font-size: 14px; text-align: center; padding: 10px; backface-visibility: hidden;
-        border: 3px solid rgba(255,255,255,0.3); }
-      .coin-heads { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; }
-      .coin-tails { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; transform: rotateY(180deg); }
-      @keyframes coinFlip {
-        0% { transform: rotateY(0); }
-        100% { transform: rotateY(var(--flip-end)); }
-      }
-      .toss-result { animation: resultPop 0.4s ease-out; }
-      @keyframes resultPop { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-    </style>
-    <div style="background:var(--bar);padding:0 16px;height:48px;display:flex;align-items:center;gap:12px">
-      <button onclick="navigate('home')" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;touch-action:manipulation">\u2190</button>
-      <span style="color:#fff;font-weight:800;font-size:16px">${m.team_a} vs ${m.team_b}</span>
+    <div style="background:var(--bar);padding:0 16px;height:48px;display:flex;align-items:center;gap:12px;flex-shrink:0">
+      <button onclick="navigate('home')" aria-label="Back" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;touch-action:manipulation;min-width:44px;min-height:44px">\u2190</button>
+      <span style="color:#fff;font-weight:800;font-size:16px">The toss</span>
     </div>
-    <div class="flex-1 flex flex-col items-center justify-center p-6 space-y-5">
-      <div class="text-center space-y-2">
-        <h2 class="text-lg font-bold">Pick your side</h2>
-        <div class="grid grid-cols-2 gap-3 w-full">
-          <button id="btn-heads" onclick="pickCoinSide('heads')"
-            class="card p-4 rounded-xl text-center font-bold active:scale-95 transition-all border-2 border-transparent" style="touch-action:manipulation">
-            <div class="text-2xl mb-1" style="color:#f59e0b">\u{1FA99}</div> ${m.team_a}<br><span class="text-xs font-normal" style="color:var(--text2)">Heads</span>
-          </button>
-          <button id="btn-tails" onclick="pickCoinSide('tails')"
-            class="card p-4 rounded-xl text-center font-bold active:scale-95 transition-all border-2 border-transparent" style="touch-action:manipulation">
-            <div class="text-2xl mb-1" style="color:#3b82f6">\u{1FA99}</div> ${m.team_b}<br><span class="text-xs font-normal" style="color:var(--text2)">Tails</span>
-          </button>
-        </div>
-      </div>
-      <div class="coin-container">
-        <div class="coin" id="toss-coin">
-          <div class="coin-face coin-heads">${m.team_a}</div>
-          <div class="coin-face coin-tails">${m.team_b}</div>
-        </div>
-      </div>
-      <button id="btn-flip" onclick="flipCoin()" disabled
-        class="px-8 py-3 rounded-xl bg-cricket-600 text-white font-bold text-lg active:scale-95 disabled:opacity-40 transition-all" style="touch-action:manipulation">
-        Flip Coin
-      </button>
-      <div id="toss-result" class="hidden text-center space-y-2">
-        <div class="text-lg font-bold toss-result" id="toss-result-text"></div>
-      </div>
-      <div id="toss-winner-section" class="hidden w-full space-y-4 text-center">
-        <div class="text-sm" style="color:var(--text2)">or pick manually</div>
-        <div class="grid grid-cols-2 gap-3">
-          <button onclick="pickTossWinner('${m.team_a}')"
-            class="card p-3 rounded-xl text-center font-medium active:scale-95" style="touch-action:manipulation">${m.team_a} won</button>
-          <button onclick="pickTossWinner('${m.team_b}')"
-            class="card p-3 rounded-xl text-center font-medium active:scale-95" style="touch-action:manipulation">${m.team_b} won</button>
-        </div>
-      </div>
-      <div id="toss-election" class="hidden w-full space-y-4 text-center">
-        <h3 class="text-lg font-bold"><span id="toss-winner-name"></span> elected to</h3>
-        <div class="grid grid-cols-2 gap-4">
-          <button onclick="pickElection('bat')"
-            class="card p-6 rounded-xl text-center font-bold text-lg active:scale-95" style="touch-action:manipulation">
-            \u{1F3CF} Bat First
-          </button>
-          <button onclick="pickElection('bowl')"
-            class="card p-6 rounded-xl text-center font-bold text-lg active:scale-95" style="touch-action:manipulation">
-            \u{26BE} Bowl First
-          </button>
-        </div>
-      </div>
-    </div>`;
-  document.getElementById('toss-winner-section').classList.remove('hidden');
-}
-
-function pickCoinSide(side) {
-  tossState.pickedSide = side;
-  const h = document.getElementById('btn-heads');
-  const t = document.getElementById('btn-tails');
-  h.style.borderColor = side==='heads' ? '#f59e0b' : 'transparent';
-  t.style.borderColor = side==='tails' ? '#3b82f6' : 'transparent';
-  document.getElementById('btn-flip').disabled = false;
-}
-
-function flipCoin() {
-  if(tossState.flipping) return;
-  tossState.flipping = true;
-  const coin = document.getElementById('toss-coin');
-  const btn = document.getElementById('btn-flip');
-  const resultDiv = document.getElementById('toss-result');
-  const resultText = document.getElementById('toss-result-text');
-  btn.disabled = true;
-  btn.textContent = 'Flipping...';
-  resultDiv.classList.add('hidden');
-
-  const result = Math.random() < 0.5 ? 'heads' : 'tails';
-  const fullRotations = 4 + Math.floor(Math.random()*3);
-  const endDeg = fullRotations * 360 + (result==='tails' ? 180 : 0);
-  coin.style.setProperty('--flip-end', endDeg+'deg');
-  coin.classList.remove('flipping');
-  void coin.offsetWidth;
-  coin.classList.add('flipping');
-
-  const m = state.match;
-  const winner = result==='heads' ? m.team_a : m.team_b;
-
-  setTimeout(() => {
-    const won = tossState.pickedSide === result;
-    resultText.innerHTML = `<span style="color:${won?'#22c55e':'#ef4444'}">${result.toUpperCase()}!</span><br><span class="text-xl">${winner} won the toss!</span>`;
-    resultDiv.classList.remove('hidden');
-    document.getElementById('toss-winner-section').classList.add('hidden');
-    pickTossWinner(winner);
-    tossState.flipping = false;
-    btn.textContent = 'Flip Again';
-    btn.disabled = false;
-  }, 2100);
-}
-
-function pickTossWinner(team) {
-  tossState.winner = team;
-  document.getElementById('toss-election').classList.remove('hidden');
-  document.getElementById('toss-winner-name').textContent = team;
+    <div id="tz-host" style="flex:1;display:flex;flex-direction:column;min-height:0;overflow-y:auto"></div>`;
+  _tossInit(m.team_a, m.team_b, (winner, choice) => { tossState.winner = winner; pickElection(choice); });
+  _tossDraw();
 }
 
 let _electionBusy = false;
