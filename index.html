@@ -3669,103 +3669,26 @@ function draftStartMatch() {
 }
 
 let tossOnlyState = {};
+// Quick Toss (no match): the same coin as the match toss; type the two names, no Bat/Bowl step.
 function renderTossOnly() {
   tossOnlyState = {};
   app.innerHTML = `
-    <style>
-      .qcoin-container { perspective: 400px; width: 100px; height: 100px; margin: 0 auto; }
-      .qcoin { width: 100px; height: 100px; border-radius: 50%; position: relative; transform-style: preserve-3d; }
-      .qcoin.flipping { animation: qcoinFlip 2s ease-out forwards; }
-      .qcoin-face { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-        font-weight: 800; font-size: 13px; text-align: center; padding: 8px; backface-visibility: hidden;
-        border: 3px solid rgba(255,255,255,0.3); }
-      .qcoin-heads { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; }
-      .qcoin-tails { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; transform: rotateY(180deg); }
-      @keyframes qcoinFlip { 0% { transform: rotateY(0); } 100% { transform: rotateY(var(--flip-end)); } }
-    </style>
-    <div class="p-4 border-b flex items-center gap-3" style="border-color:var(--border)">
-      <button onclick="navigate('home')" class="text-2xl leading-none">\u2190</button>
-      <h1 class="text-lg font-bold">\u{1FA99} Quick Toss</h1>
+    <div style="background:var(--bar);padding:0 16px;height:48px;display:flex;align-items:center;gap:12px;flex-shrink:0">
+      <button onclick="navigate('home')" aria-label="Back" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;touch-action:manipulation;min-width:44px;min-height:44px">\u2190</button>
+      <span style="color:#fff;font-weight:800;font-size:16px">\u{1FA99} Quick Toss</span>
     </div>
-    <div class="flex-1 flex flex-col items-center justify-center p-6 space-y-5">
-      <div class="grid grid-cols-2 gap-3 w-full">
-        <div>
-          <label class="text-xs font-semibold uppercase" style="color:var(--text2)">Side A</label>
-          <input id="qt-sideA" type="text" value="Team A" class="w-full mt-1 p-3 rounded-lg text-base text-center font-bold" autocomplete="off">
-        </div>
-        <div>
-          <label class="text-xs font-semibold uppercase" style="color:var(--text2)">Side B</label>
-          <input id="qt-sideB" type="text" value="Team B" class="w-full mt-1 p-3 rounded-lg text-base text-center font-bold" autocomplete="off">
-        </div>
-      </div>
-      <div class="text-center space-y-3 w-full">
-        <div class="text-sm font-medium" style="color:var(--text2)">Pick your side</div>
-        <div class="grid grid-cols-2 gap-3">
-          <button onclick="qtPickSide('heads')" id="qt-heads"
-            class="card p-4 rounded-xl text-center font-bold active:scale-95 border-2 border-transparent transition-all" style="touch-action:manipulation">
-            <span style="color:#f59e0b">\u{1FA99}</span> Heads
-          </button>
-          <button onclick="qtPickSide('tails')" id="qt-tails"
-            class="card p-4 rounded-xl text-center font-bold active:scale-95 border-2 border-transparent transition-all" style="touch-action:manipulation">
-            <span style="color:#3b82f6">\u{1FA99}</span> Tails
-          </button>
-        </div>
-      </div>
-      <div class="qcoin-container">
-        <div class="qcoin" id="qt-coin">
-          <div class="qcoin-face qcoin-heads">A</div>
-          <div class="qcoin-face qcoin-tails">B</div>
-        </div>
-      </div>
-      <button id="qt-flip" onclick="qtFlip()" disabled
-        class="px-8 py-3 rounded-xl bg-cricket-600 text-white font-bold text-lg active:scale-95 disabled:opacity-40 transition-all" style="touch-action:manipulation">
-        Flip Coin
-      </button>
-      <div id="qt-result" class="hidden text-center space-y-1">
-        <div class="text-lg font-bold" id="qt-result-text"></div>
-      </div>
-    </div>`;
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 16px 0;background:var(--bg)">
+      <input id="qt-sideA" type="text" maxlength="24" value="Team A" aria-label="First team" autocomplete="off" oninput="_qtNames()" onfocus="this.select()" class="w-full p-3 rounded-lg text-base text-center font-bold">
+      <input id="qt-sideB" type="text" maxlength="24" value="Team B" aria-label="Second team" autocomplete="off" oninput="_qtNames()" onfocus="this.select()" class="w-full p-3 rounded-lg text-base text-center font-bold">
+    </div>
+    <div id="tz-host" style="flex:1;display:flex;flex-direction:column;min-height:0;overflow-y:auto"></div>`;
+  _tossInit('Team A', 'Team B', null); _TZ.quick = true;
+  _tossDraw();
 }
-
-function qtPickSide(side) {
-  tossOnlyState.picked = side;
-  document.getElementById('qt-heads').style.borderColor = side==='heads' ? '#f59e0b' : 'transparent';
-  document.getElementById('qt-tails').style.borderColor = side==='tails' ? '#3b82f6' : 'transparent';
-  document.getElementById('qt-flip').disabled = false;
-  const a = document.getElementById('qt-sideA').value.trim() || 'Team A';
-  const b = document.getElementById('qt-sideB').value.trim() || 'Team B';
-  document.querySelector('.qcoin-heads').textContent = a;
-  document.querySelector('.qcoin-tails').textContent = b;
-}
-
-function qtFlip() {
-  if(tossOnlyState.flipping) return;
-  tossOnlyState.flipping = true;
-  const coin = document.getElementById('qt-coin');
-  const btn = document.getElementById('qt-flip');
-  btn.disabled = true; btn.textContent = 'Flipping...';
-  document.getElementById('qt-result').classList.add('hidden');
-
-  const result = Math.random() < 0.5 ? 'heads' : 'tails';
-  const fullRot = 4 + Math.floor(Math.random()*3);
-  const endDeg = fullRot * 360 + (result==='tails' ? 180 : 0);
-  coin.style.setProperty('--flip-end', endDeg+'deg');
-  coin.classList.remove('flipping');
-  void coin.offsetWidth;
-  coin.classList.add('flipping');
-
-  const sA = document.getElementById('qt-sideA').value.trim() || 'Team A';
-  const sB = document.getElementById('qt-sideB').value.trim() || 'Team B';
-  const winner = result==='heads' ? sA : sB;
-
-  setTimeout(() => {
-    const won = tossOnlyState.picked === result;
-    document.getElementById('qt-result-text').innerHTML =
-      `<span style="color:${won?'#22c55e':'#ef4444'}">${result.toUpperCase()}!</span><br><span class="text-2xl">${winner} wins the toss!</span>`;
-    document.getElementById('qt-result').classList.remove('hidden');
-    tossOnlyState.flipping = false;
-    btn.textContent = 'Flip Again'; btn.disabled = false;
-  }, 2100);
+function _qtNames() {
+  const T = _TZ; if (!T || !T.quick || T.busy || T.result) return;
+  const a = (document.getElementById('qt-sideA').value.trim() || 'Team A'), b = (document.getElementById('qt-sideB').value.trim() || 'Team B');
+  T.A = a; T.B = b === a ? b + ' 2' : b; _tossDraw();
 }
 
 // ===== THE TOSS: who calls → HEADS / TAILS → a gold coin spins up and lands → winner chooses bat or bowl =====
@@ -3828,8 +3751,8 @@ function _tossResultHTML() {
   const T = _TZ, E = _escHtml, W = T.winner;
   const how = T.call ? `${E([T.A, T.B][T.caller])} called ${T.call.toUpperCase()} · it’s ${T.result.toUpperCase()}` : 'Picked by hand';
   return `<div class="tz-res" style="--tc:${_tzCol(W)}"><div class="k">WON THE TOSS</div><div class="w">${E(W)}</div><div class="c">${how}</div></div>
-    <div class="tz-q" style="margin-top:14px;font-size:17px">${E(W)} chose to…</div>
-    <div class="tz-pick" style="--tc:${_tzCol(W)}"><button id="tz-bat" onclick="_tossChoose('bat')"><span>\u{1F3CF}</span>Bat first</button><button id="tz-bowl" onclick="_tossChoose('bowl')"><span>\u26BE</span>Bowl first</button></div>
+    ${T.quick ? '' : `<div class="tz-q" style="margin-top:14px;font-size:17px">${E(W)} chose to…</div>
+    <div class="tz-pick" style="--tc:${_tzCol(W)}"><button id="tz-bat" onclick="_tossChoose('bat')"><span>\u{1F3CF}</span>Bat first</button><button id="tz-bowl" onclick="_tossChoose('bowl')"><span>\u26BE</span>Bowl first</button></div>`}
     <div class="tz-links"><button onclick="_tossAgain()">Toss again</button></div>`;
 }
 function _tossDraw() { const el = document.getElementById('tz-host'); if (el) el.innerHTML = _tossHTML(); }
@@ -3837,7 +3760,7 @@ function _tossCaller(i) { if (!_TZ || _TZ.busy || _TZ.result) return; _TZ.caller
 function _tossPing(ac, t, f) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.65); }
 function _tossCall(side) {
   const T = _TZ; if (!T || T.busy || T.caller == null) return;
-  T.busy = true; T.call = side;
+  T.busy = true; T.call = side; document.querySelectorAll('#qt-sideA,#qt-sideB').forEach(i => i.disabled = true);
   const result = (crypto.getRandomValues(new Uint8Array(1))[0] & 1) ? 'heads' : 'tails';
   document.querySelectorAll('.tz-call').forEach(b => b.disabled = true);
   const coin = document.getElementById('tz-coin'), sh = document.getElementById('tz-shadow');
@@ -3864,7 +3787,7 @@ function _tossManual() {
     <div class="tz-links"><button onclick="_tossDraw()">Back</button></div>`;
 }
 function _tossSetWinner(i) { const T = _TZ; T.result = 'manual'; T.call = null; T.winner = [T.A, T.B][i]; _tossDraw(); document.querySelectorAll('#tz > .tz-q, #tz > .tz-sub').forEach(e => e.remove()); }
-function _tossAgain() { if (!_TZ) return; Object.assign(_TZ, { caller: null, call: null, result: null, winner: null, busy: false }); _tossDraw(); }
+function _tossAgain() { if (!_TZ) return; document.querySelectorAll('#qt-sideA,#qt-sideB').forEach(i => i.disabled = false); Object.assign(_TZ, { caller: null, call: null, result: null, winner: null, busy: false }); _tossDraw(); }
 function _tossChoose(choice) { const T = _TZ; if (!T || !T.winner) return; T.onDone && T.onDone(T.winner, choice); }
 
 let tossState = {};
