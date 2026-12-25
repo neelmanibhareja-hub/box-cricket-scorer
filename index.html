@@ -1291,10 +1291,11 @@ function _meLinkTo(name) {
 function _homeHeader(title, back) {
   const p = _getUserProfile();
   return `<div style="flex:none;background:var(--bar);padding:0 12px;height:52px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:50">
-    ${back ? `<button onclick="navigate('home')" aria-label="Back" style="background:none;border:0;color:#fff;font-size:22px;min-width:40px;min-height:40px;cursor:pointer">←</button>` : ''}
-    <span style="flex:1;color:#fff;font-weight:900;font-size:18px;cursor:pointer" ${back ? '' : 'onclick="_adminTap()"'}>${title}</span>
-    ${p && !back ? `<button id="bc-me-btn" aria-label="My profile" onclick="openMyProfile()" style="background:rgba(255,255,255,.16);border:0;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:0 10px;border-radius:18px;cursor:pointer">\u{1F464} ${_escHtml(p.name || '')}</button>` : ''}
-    ${back ? '' : `<button onclick="shareApp()" style="background:rgba(255,255,255,.16);border:0;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:0 12px;border-radius:18px;cursor:pointer">Share app</button>`}
+    ${back ? `<button onclick="navigate('home')" aria-label="Back" style="background:none;border:0;color:#fff;font-size:22px;min-width:40px;min-height:40px;cursor:pointer">←</button>` : _menuBtn()}
+    <span class="hd-t" style="flex:1 0 auto;white-space:nowrap;color:#fff;font-weight:900;font-size:18px;cursor:pointer" ${back ? '' : 'onclick="_adminTap()"'}>${title}</span>
+    ${p && !back ? `<button id="bc-me-btn" aria-label="My profile" onclick="openMyProfile()" style="background:rgba(255,255,255,.16);border:0;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:0 10px;border-radius:18px;cursor:pointer;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${_escHtml(p.name || '')}</button>` : ''}
+    ${back ? '' : `<button onclick="shareApp()" style="background:rgba(255,255,255,.16);border:0;color:#fff;font-size:12px;font-weight:700;min-height:36px;padding:0 12px;border-radius:18px;cursor:pointer;flex:none;white-space:nowrap" aria-label="Share app">Share</button>`}
+    ${back ? _menuBtn() : ''}
   </div>`;
 }
 
@@ -1389,13 +1390,13 @@ async function _loadPlayers() { try { const r = await apiCall('list_all_players'
 async function renderHome(quick) {
   _homeCss();
   const tab = _homeTab;
-  if (!quick || !state.allMatches) app.innerHTML = _homeHeader('🏏 Box Cricket') + _homeTabsHTML() + '<div class="flex-1 flex items-center justify-center flex-col gap-3" style="padding:40px"><div class="spin"></div></div>';
+  if (!quick || !state.allMatches) app.innerHTML = _homeHeader('Box Cricket') + _homeTabsHTML() + '<div class="flex-1 flex items-center justify-center flex-col gap-3" style="padding:40px"><div class="spin"></div></div>';
   // Match Day cards come from another server: draw the matches at once, add those cards when they arrive
   if (tab === 'matches' && !quick) _loadMatchDays().then(x => { const changed = JSON.stringify(x) !== JSON.stringify(window._homeMds || []); window._homeMds = x; if (changed && _stillOn('home') && _homeTab === 'matches') renderHome(true); });
   const ms = (quick && state.allMatches) ? state.allMatches : await _loadMatches();
   const mds = window._homeMds || [];
   if (!_stillOn('home') || tab !== _homeTab) return;
-  const wrap = inner => _homeHeader('🏏 Box Cricket') + _homeTabsHTML() + `<div class="h-feed-bg" style="flex:1;padding:4px 12px calc(86px + env(safe-area-inset-bottom,0px))">${inner}</div>`;
+  const wrap = inner => _homeHeader('Box Cricket') + _homeTabsHTML() + `<div class="h-feed-bg" style="flex:1;padding:4px 12px calc(86px + env(safe-area-inset-bottom,0px))">${inner}</div>`;
   if (tab === 'teams') { app.innerHTML = wrap(_homeTeamsHTML(ms)); return; }
   if (tab === 'players' || tab === 'leaders') {
     if (!_homePlayers) { app.innerHTML = wrap('<div style="text-align:center;padding:40px"><div class="spin" style="margin:auto"></div></div>'); await _loadPlayers(); if (!_stillOn('home') || tab !== _homeTab) return; }
@@ -1568,6 +1569,68 @@ function _drawMatches(ms) {
     <div class="h-chips">${chip('all', 'All', counts.all)}${chip('live', 'Live', counts.live)}${chip('soon', 'Upcoming', counts.soon)}${chip('done', 'Results', counts.done)}</div>
     <div style="flex:1;padding:0 12px calc(86px + env(safe-area-inset-bottom,0px))">${body || '<div class="h-empty">Nothing here yet.</div>'}</div>`;
 }
+
+// ==================== SIDE MENU ====================
+// Every screen of the app in one list that slides in from the left. Sections fold; this phone remembers which are open.
+const MENU_ICON = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>';
+const _menuBtn = () => `<button class="mn-btn" onclick="openMenu()" aria-label="Open menu">${MENU_ICON}</button>`;
+let _menuFrom = null;
+function _menuOpenSecs() { try { const v = JSON.parse(localStorage.getItem('bc_menu_open')); if (Array.isArray(v)) return v; } catch(e) {} return ['watch', 'play']; }
+function _menuFold(k) {
+  const open = _menuOpenSecs(), on = !open.includes(k), v = on ? open.concat(k) : open.filter(x => x !== k);
+  try { localStorage.setItem('bc_menu_open', JSON.stringify(v)); } catch(e) {}
+  const h = document.getElementById('mn-h-' + k), b = document.getElementById('mn-b-' + k);
+  h.setAttribute('aria-expanded', on); b.hidden = !on; if (on) b.scrollIntoView({ block: 'nearest' });
+}
+// a screen may be the one already open: then the address does not change, so draw it again ourselves
+function _menuGo(h) { _closeSheets(); if (location.hash.replace(/^#/, '') === h) route(); else navigate(h); }
+function _menuHome(tab) { _homeTab = tab; _homePill = 'all'; _homeTeam = ''; try { sessionStorage.setItem('bc_home_tab', tab); } catch(e) {} _menuGo('home'); }
+function _menuLive() { _matchesFilter = 'live'; _menuGo('matches'); }
+function _menuDraw() {
+  const E = _escHtml, el = document.getElementById('cb-menu'); if (!el) return;
+  const u = _getUserProfile(), me = u && u.name ? _myName() : '', ms = state.allMatches || [], open = _menuOpenSecs(), r = getRoute();
+  const live = ms.filter(m => m.status === 'live' && !_matchIsStale(m)).length, night = _nightLatest(ms), admin = _isAdmin();
+  const here = r.page === 'home' ? 'home:' + _homeTab : r.page === 'matches' && _matchesFilter === 'live' ? 'live' : r.page;
+  const it = (icon, t, go, key, extra, id) => `<button class="mn-i${key && key === here ? ' on' : ''}"${key && key === here ? ' aria-current="page"' : ''}${id ? ` id="${id}"` : ''} onclick="${go}"><i>${icon}</i><span>${t}</span>${extra || ''}</button>`;
+  const link = (icon, t, href, id, style) => `<a class="mn-i" id="${id}" href="${href}"${style ? ` style="${style}"` : ''}><i>${icon}</i><span>${t}</span></a>`;
+  const sec = (k, t, body) => `<div class="mn-s"><button class="mn-h" id="mn-h-${k}" aria-expanded="${open.includes(k)}" aria-controls="mn-b-${k}" onclick="_menuFold('${k}')"><span>${t}</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="mn-b" id="mn-b-${k}"${open.includes(k) ? '' : ' hidden'}>${body}</div></div>`;
+  const av = me && ((_homePlayers || []).find(p => p.name.toLowerCase() === me.toLowerCase()) || {}).avatar;
+  el.innerHTML = `<div class="mn-top"><button class="mn-me" id="bc-more-me" onclick="_closeSheets();openMyProfile()">${me ? _pava(me, av) : '<span class="h-ava" style="background-color:#1f7a40">👋</span>'}<span style="min-width:0"><b>${me ? E(me) : 'Which one are you?'}</b><small>${me ? 'My profile' : 'Pick your name'}</small></span></button>
+    <button class="mn-x" onclick="closeMenu()" aria-label="Close menu">×</button></div>
+  <div class="mn-list">`
+  + sec('watch', 'Matches', it('🏠', 'Home', "_menuHome('matches')", 'home:matches') + it('🔴', 'Live now', '_menuLive()', 'live', live ? `<em class="live">${live}</em>` : '<em>None</em>')
+    + it('📋', 'All matches', "_matchesFilter='all';_menuGo('matches')", 'matches', ms.length ? `<em>${ms.length}</em>` : '') + (night ? it('🌙', 'Latest night', `_menuGo('night/${night}')`, 'night') : '') + it('🎬', 'Highlights', "_menuHome('highlights')", 'home:highlights'))
+  + sec('play', 'Play', it('🏏', 'Start a match', "_SM=null;_menuGo('start')", 'start') + it('⚡', 'Quick match', "_menuGo('quick-setup')", 'quick-setup') + it('📝', 'Full setup', "_menuGo('setup')", 'setup')
+    + it('🏆', 'Series', "_menuGo('team-draft')", 'team-draft') + it('🎯', 'Score only', "_menuGo('score-only')", 'score-only') + it('🪙', 'Toss a coin', "_menuGo('toss-only')", 'toss-only')
+    + link('📅', 'Match day', MD_PAGE, 'bc-more-md') + it('🤝', 'Join as co-scorer', '_closeSheets();showJoinMatchModal()'))
+  + sec('people', 'Players and teams', it('👥', 'Players', "_menuGo('players')", 'players') + it('🛡️', 'Teams', "_menuHome('teams')", 'home:teams') + it('🥇', 'Leaderboard and bets', "_menuHome('leaders')", 'home:leaders'))
+  + sec('tools', 'Settings and help', `<div style="padding:6px 10px 10px"><div style="font-size:15px;font-weight:700;margin-bottom:8px">Scoring level</div><div id="cb-more-level">${levelPicker('more')}</div></div>`
+    + it('🌙', 'Dark mode', "toggleTheme();document.getElementById('mn-dark').textContent=document.documentElement.classList.contains('dark')?'On':'Off'", '', `<em id="mn-dark">${document.documentElement.classList.contains('dark') ? 'On' : 'Off'}</em>`)
+    + link('📹', 'Third umpire', 'umpire.html', 'bc-more-umpire') + it('📤', 'Share app', '_closeSheets();shareApp()') + it('❓', 'Help and guide', '_closeSheets();showHelpModal()'))
+  + `<div id="bc-more-admin" style="display:${admin ? 'block' : 'none'}">` + (admin ? sec('admin', 'Admin', link('🛠️', 'Admin portal', 'admin.html', 'bc-more-portal') + it('🧑‍🤝‍🧑', 'View all users', '_closeSheets();showVisitorsPanel()') + it('🐞', 'Crash reports', '_closeSheets();showCrashReports()')) : '') + '</div></div>';
+}
+function openMenu() {
+  _closeSheets(); _homeCss(); _menuDraw();
+  const s = document.getElementById('cb-more-sheet'); _menuFrom = document.activeElement; s.classList.remove('out'); s.style.display = 'block';
+  s.querySelector('.mn-x').focus({ preventScroll: true });
+  if (!state.allMatches || !state.allMatches.length) _loadMatches().then(() => { const l = s.querySelector('.mn-list'); if (s.style.display === 'none' || !l) return; const y = l.scrollTop; _menuDraw(); s.querySelector('.mn-list').scrollTop = y; });
+}
+function closeMenu() {
+  const s = document.getElementById('cb-more-sheet'); if (!s || s.style.display === 'none') return;
+  s.classList.add('out'); setTimeout(() => { if (s.classList.contains('out')) { s.style.display = 'none'; s.classList.remove('out'); } }, 190);
+  try { _menuFrom && _menuFrom.focus({ preventScroll: true }); } catch(e) {}
+}
+document.addEventListener('keydown', e => {
+  const s = document.getElementById('cb-more-sheet'); if (!s || s.style.display === 'none') return;
+  if (e.key === 'Escape') return closeMenu();
+  if (e.key !== 'Tab') return;
+  const f = [...s.querySelectorAll('button,a')].filter(x => x.offsetParent), a = f[0], z = f[f.length - 1];   // keep the keyboard inside the menu
+  if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+});
+(() => { let x0 = null, y0 = 0;   // push the menu back to the left to close it
+  document.addEventListener('touchstart', e => { x0 = e.touches.length === 1 && e.target.closest && e.target.closest('#cb-more-sheet') ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchend', e => { if (x0 === null) return; const t = e.changedTouches[0]; if (x0 - t.clientX > 60 && Math.abs(t.clientY - y0) < 50) closeMenu(); x0 = null; }, { passive: true });
+})();
 
 // "+" : every way to start a match, in one place
 function openStartSheet() {
@@ -4359,6 +4422,7 @@ function _drawScoringInner() {
         </div>
       </div>
       <div id="score-more-menu" style="display:none;position:absolute;top:52px;right:12px;z-index:200;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:8px;box-shadow:0 4px 20px rgba(0,0,0,0.2);min-width:180px">
+        <button onclick="document.getElementById('score-more-menu').style.display='none';openMenu()" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">☰ App menu</button>
         <button onclick="showAddPlayerModal();document.getElementById('score-more-menu').style.display='none'" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">➕ Add Player</button>
         <button id="bc-pause-setting" onclick="document.getElementById('score-more-menu').style.display='none';toggleBetsPauseSetting()" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">⏸ Stop-bets button: ${betsPauseOn() ? 'ON' : 'OFF'}</button>
         <button onclick="shareScorerInvite(state.matchId);document.getElementById('score-more-menu').style.display='none'" style="width:100%;padding:10px 12px;border:none;background:none;text-align:left;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);border-radius:8px">🤝 Invite a co-scorer</button>
@@ -12398,6 +12462,7 @@ function _lvShell() {
         <div id="lv-badge"></div>
         <button class="lv-zoom" id="lv-zoom" onclick="_lvZoom(1)" aria-label="Make text bigger">A+</button>
         <button class="lv-share" id="lv-share" style="display:none">Share</button>
+        ${_menuBtn()}
       </div>
       <div class="lv-score" id="lv-score">${sk(26, '60%')}${sk(18, '45%')}</div>
       <div class="lv-net" id="lv-net" role="status">Reconnecting… showing the last score we received</div>
@@ -13205,44 +13270,27 @@ function _helpTab(tab) {
 }
 </script>
 
-<!-- More Options Sheet (hidden by default) -->
-<div id="cb-more-sheet" style="display:none;position:fixed;inset:0;z-index:200" onclick="if(event.target===this)this.style.display='none'">
-  <div style="position:absolute;bottom:0;left:0;right:0;background:var(--bg-card);border-radius:20px 20px 0 0;padding:12px 0 40px;box-shadow:0 -4px 30px rgba(0,0,0,0.15)">
-    <div style="width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 16px"></div>
-    <div style="padding:0 16px;display:flex;flex-direction:column;gap:2px">
-      <button id="bc-more-me" onclick="openMyProfile()" style="display:flex;align-items:center;gap:14px;padding:14px 12px;border:none;background:none;width:100%;text-align:left;cursor:pointer;border-radius:12px;touch-action:manipulation">
-        <span style="width:40px;height:40px;border-radius:12px;background:#16a34a;display:flex;align-items:center;justify-content:center;font-size:20px">👤</span>
-        <div><div style="font-weight:700;font-size:15px;color:var(--text)">My profile</div><div style="font-size:12px;color:var(--text2)">Your face, match details and stats</div></div>
-      </button>
-      <a id="bc-more-umpire" href="umpire.html" style="display:flex;align-items:center;gap:14px;padding:14px 12px;text-decoration:none;border-radius:12px;touch-action:manipulation">
-        <span style="width:40px;height:40px;border-radius:12px;background:#dc2626;display:flex;align-items:center;justify-content:center;font-size:20px">📹</span>
-        <div><div style="font-weight:700;font-size:15px;color:var(--text)">Third umpire</div><div style="font-size:12px;color:var(--text2)">Slow-motion replay for close calls</div></div>
-      </a>
-      <a id="bc-more-admin" href="admin.html" style="display:none;align-items:center;gap:14px;padding:14px 12px;text-decoration:none;border-radius:12px;touch-action:manipulation">
-        <span style="width:40px;height:40px;border-radius:12px;background:#475569;display:flex;align-items:center;justify-content:center;font-size:20px">🛠️</span>
-        <div><div style="font-weight:700;font-size:15px;color:var(--text)">Admin portal</div><div style="font-size:12px;color:var(--text2)">Matches, players, people and betting</div></div>
-      </a>
-      <button onclick="document.getElementById('cb-more-sheet').style.display='none';showJoinMatchModal()" style="display:flex;align-items:center;gap:14px;padding:14px 12px;border:none;background:none;width:100%;text-align:left;cursor:pointer;border-radius:10px;touch-action:manipulation">
-        <span style="width:40px;height:40px;border-radius:12px;background:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:20px">🏟</span>
-        <div><div style="font-weight:700;font-size:15px;color:var(--text)">Join as co-scorer</div><div style="font-size:12px;color:var(--text2)">Enter the 4-digit code the scorer sent you</div></div>
-      </button>
-      <button onclick="document.getElementById('cb-more-sheet').style.display='none';navigate('highlights')" style="display:flex;align-items:center;gap:14px;padding:14px 12px;border:none;background:none;width:100%;text-align:left;cursor:pointer;border-radius:10px;touch-action:manipulation">
-        <span style="width:40px;height:40px;border-radius:12px;background:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:20px">🎬</span>
-        <div><div style="font-weight:700;font-size:15px;color:var(--text)">Match Highlights</div><div style="font-size:12px;color:var(--text2)">Browse clips from all past matches</div></div>
-      </button>
-      <div style="padding:10px 12px 4px"><div style="font-weight:700;font-size:15px;color:var(--text);margin-bottom:8px">Scoring level</div><div id="cb-more-level"></div></div>
-      <div style="border-top:1px solid var(--border);margin:8px 0"></div>
-      <button onclick="document.getElementById('cb-more-sheet').style.display='none';showHelpModal()" style="display:flex;align-items:center;gap:14px;padding:14px 12px;border:none;background:none;width:100%;text-align:left;cursor:pointer;border-radius:10px;touch-action:manipulation">
-        <span style="width:40px;height:40px;border-radius:12px;background:#0ea5e9;display:flex;align-items:center;justify-content:center;font-size:20px">❓</span>
-        <div><div style="font-weight:700;font-size:15px;color:var(--text)">Help & Guide</div><div style="font-size:12px;color:var(--text2)">How to score, FAQ, tips</div></div>
-      </button>
-      <button onclick="document.getElementById('cb-more-sheet').style.display='none';toggleTheme()" style="display:flex;align-items:center;gap:14px;padding:14px 12px;border:none;background:none;width:100%;text-align:left;cursor:pointer;border-radius:10px;touch-action:manipulation">
-        <span style="width:40px;height:40px;border-radius:12px;background:var(--border);display:flex;align-items:center;justify-content:center;font-size:20px">🌙</span>
-        <div style="font-weight:700;font-size:15px;color:var(--text)">Dark mode on / off</div>
-      </button>
-    </div>
-  </div>
-</div>
+<!-- Side menu: every screen in one place. Filled by _menuDraw() -->
+<style>
+#cb-more-sheet{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);animation:mnFade .18s ease-out;font-family:var(--font-body)}
+#cb-menu{position:absolute;top:0;bottom:0;left:0;width:min(330px,87vw);background:var(--bg-card);color:var(--text);display:flex;flex-direction:column;box-shadow:6px 0 30px rgba(0,0,0,.35);animation:mnIn .22s cubic-bezier(.2,.8,.2,1);transition:transform .18s ease-in}
+#cb-more-sheet.out{background:transparent;transition:background .18s}#cb-more-sheet.out #cb-menu{transform:translateX(-105%)}
+@keyframes mnIn{from{transform:translateX(-100%)}}@keyframes mnFade{from{background:transparent}}
+.mn-top{flex:none;display:flex;align-items:center;gap:6px;background:var(--bar);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 12px) 6px 12px 12px}
+.mn-me{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:52px;background:none;border:0;color:#fff;text-align:left;font:inherit;cursor:pointer;padding:0}
+.mn-me b{display:block;font-size:18px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mn-me small{display:block;font-size:14px;color:rgba(255,255,255,.72)}
+.mn-x{flex:none;width:48px;height:48px;border:0;background:none;color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.mn-list{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px 8px calc(20px + env(safe-area-inset-bottom,0px))}
+.mn-h{display:flex;align-items:center;width:100%;min-height:50px;padding:0 10px;border:0;background:none;color:var(--text);font:inherit;font-size:17px;font-weight:800;text-align:left;cursor:pointer;touch-action:manipulation}
+.mn-h span{flex:1}.mn-h svg{color:var(--text2);transition:transform .18s}.mn-h[aria-expanded=true] svg{transform:rotate(180deg)}
+.mn-s{border-bottom:1px solid var(--border)}.mn-s:last-child{border:0}.mn-b{padding:0 0 8px}.mn-b[hidden]{display:none}
+.mn-i{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:4px 10px;border:0;border-radius:12px;background:none;color:var(--text);font:inherit;font-size:16px;font-weight:600;text-align:left;text-decoration:none;cursor:pointer;touch-action:manipulation}
+.mn-i i{font-style:normal;font-size:20px;width:28px;text-align:center;flex:none}.mn-i>span{flex:1;min-width:0;overflow-wrap:anywhere}.mn-i em{font-style:normal;font-size:14px;font-weight:700;color:var(--text2)}.mn-i em.live{color:#fff;background:#dc2626;border-radius:9px;padding:1px 8px}
+.mn-i:active,.mn-h:active{background:var(--bg)}.mn-i.on{background:var(--bg);color:var(--brand-text);font-weight:800}
+.mn-btn{flex:none;background:none;border:0;color:#fff;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;padding:0}
+@media (prefers-reduced-motion:reduce){#cb-more-sheet,#cb-menu{animation:none;transition:none}}
+</style>
+<div id="cb-more-sheet" style="display:none" onclick="if(event.target===this)closeMenu()"><nav id="cb-menu" role="dialog" aria-modal="true" aria-label="Menu"></nav></div>
 
 <script>
 // Pre-warm speech voices (required on iOS — getVoices() returns [] until this fires)
@@ -13269,14 +13317,15 @@ if(window.speechSynthesis) {
     <svg viewBox="0 0 24 24" fill="currentColor" width="26" height="26"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
     <span style="font-size:13px;font-weight:600">Players</span>
   </button>
-  <button id="tab-more" onclick="_closeSheets();_setTab('tab-more');document.getElementById('cb-more-level').innerHTML=levelPicker('more');var _ad=document.getElementById('bc-more-admin');if(_ad)_ad.style.display=localStorage.getItem('cricket_admin')==='true'?'flex':'none';document.getElementById('cb-more-sheet').style.display='flex'" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:none;background:none;cursor:pointer;touch-action:manipulation;color:var(--text2);padding:0">
-    <svg viewBox="0 0 24 24" fill="currentColor" width="26" height="26"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
-    <span style="font-size:13px;font-weight:600">More</span>
+  <button id="tab-more" onclick="openMenu()" aria-haspopup="dialog" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:none;background:none;cursor:pointer;touch-action:manipulation;color:var(--text2);padding:0">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+    <span style="font-size:13px;font-weight:600">Menu</span>
   </button>
 </div>
 <script>
   // The first route() ran before this bar existed, so opening/refreshing straight onto
   // the scoring screen left Home/+/Matches under the scorer's thumb. Apply it now.
+  try { _menuDraw(); } catch(e) {}
   try { _showTabBar(!_HIDE_TAB_PAGES.includes(getRoute().page)); } catch(e) {}
 </script>
 </body>
