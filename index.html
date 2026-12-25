@@ -807,12 +807,13 @@ function route() {
     scorecard: ()=>renderScorecard(params[0]),
     timeline: ()=>renderTimeline(params[0]),
     summary: ()=>renderSummary(params[0]),
+    night: ()=>renderNight(params[0], params[1]),
     series: ()=>renderSeries(params[0]),
     live: ()=>renderLiveView(params[0]),
     highlights: renderHighlightsGallery
   };
   _showTabBar(!_HIDE_TAB_PAGES.includes(page));
-  const _tabMap = {home:'tab-home',matches:'tab-matches',players:'tab-players',summary:'tab-matches',scorecard:'tab-matches',timeline:'tab-matches',series:'tab-matches'};
+  const _tabMap = {home:'tab-home',matches:'tab-matches',players:'tab-players',summary:'tab-matches',night:'tab-matches',scorecard:'tab-matches',timeline:'tab-matches',series:'tab-matches'};
   _setTab(_tabMap[page]||'tab-home');
   (routes[page]||renderHome)();
   _logVisit(page, params[0]||'');
@@ -1101,6 +1102,24 @@ const HOME_CSS = `
   background-image:radial-gradient(120% 90% at 30% 15%,rgba(255,255,255,.42),rgba(255,255,255,0) 55%),linear-gradient(180deg,rgba(255,255,255,0) 50%,rgba(0,0,0,.22));
   box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -2px 6px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.14),0 6px 14px rgba(0,0,0,.35);text-shadow:0 1px 2px rgba(0,0,0,.35)}
 .h-ava img{width:100%;height:100%;object-fit:cover}
+.nt-card{border-radius:20px;padding:16px;color:#fff;background:linear-gradient(150deg,#175c33,#062414)}
+.nt-card{font-family:var(--font-body)}.nt-who{display:flex;gap:12px;align-items:center}.nt-k{font-size:14px;color:#bbf7d0;font-weight:600}.nt-n{font-size:25px;font-weight:900;line-height:1.15;overflow-wrap:anywhere}
+.nt-st{display:flex;gap:8px;margin:14px 0 8px}.nt-st div{flex:1 1 0;min-width:0;background:rgba(255,255,255,.09);border-radius:14px;padding:9px 4px;text-align:center}
+.nt-st b{display:block;font-family:var(--font-score);font-size:36px;line-height:1;font-weight:800}.nt-st span{display:block;font-size:12.5px;line-height:1.2;color:#d1fae5;margin-top:4px}
+.nt-f{display:flex;gap:10px;align-items:center;font-size:16px;font-weight:600;padding:6px 0;line-height:1.3}.nt-f i{font-style:normal;font-size:20px;width:26px;text-align:center;flex:none}
+.nt-nx{margin-top:8px}.nt-nx>div:first-child{display:flex;justify-content:space-between;font-size:15px}.nt-nx span{color:#bbf7d0}.nt-bar{height:8px;border-radius:4px;background:rgba(255,255,255,.16);margin-top:6px;overflow:hidden}.nt-bar i{display:block;height:100%;border-radius:4px;background:#facc15}
+.nt-a{display:flex;gap:8px;margin-top:14px}.nt-a button{flex:1;min-height:46px;border-radius:12px;border:0;background:#fff;color:#0d3b20;font:inherit;font-size:15px;font-weight:800;cursor:pointer}.nt-a .q{flex:none;padding:0 14px;background:rgba(255,255,255,.12);color:#fff}
+.nt-ask{border-radius:20px;padding:16px;background:var(--bg-card);border:1px solid var(--border);color:var(--text)}.nt-ask>b{display:block;font-size:20px;font-weight:900}.nt-ask>span{font-size:15px;color:var(--text2)}
+.nt-names{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}.nt-names button{min-height:44px;padding:0 15px;border-radius:22px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.nt-ask .q{min-height:44px;padding:0;border:0;background:none;color:var(--brand-text);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+#onboarding-overlay{position:fixed;inset:0;z-index:99990;background:var(--bg);color:var(--text);display:flex;flex-direction:column;font-family:var(--font-body)}
+.ob-top{flex:none;background:var(--bar);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 22px) 16px 16px}.ob-top h2{margin:0;font-size:27px;font-weight:900}.ob-top p{margin:5px 0 14px;font-size:15px;color:rgba(255,255,255,.78)}
+.ob-top input{width:100%;box-sizing:border-box;min-height:50px;padding:0 15px;border-radius:14px;border:0;background:#fff;color:#15201a;font:inherit;font-size:17px;-webkit-appearance:none}
+#ob-list{flex:1;overflow-y:auto;padding:14px 12px;-webkit-overflow-scrolling:touch}.ob-h{font-size:15px;color:var(--text2);font-weight:700;margin:0 4px 10px}
+.ob-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ob-g button{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 10px;border-radius:14px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font:inherit;font-size:16px;font-weight:800;text-align:left;cursor:pointer}
+.ob-g button>span:last-child{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}
+.ob-new{width:100%;min-height:54px;margin-top:10px;border:0;border-radius:14px;background:var(--brand);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.ob-bot{flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border);background:var(--bg-card)}.ob-bot button{width:100%;min-height:50px;border-radius:14px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:17px;font-weight:800;cursor:pointer}
 .h-row .nm{font-size:17px;font-weight:800;line-height:1.2}
 .h-row .sub{font-size:14px;color:var(--text2);margin-top:3px;font-variant-numeric:tabular-nums}
 .h-row .rt{margin-left:auto;text-align:right;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1404,6 +1423,7 @@ async function renderHome(quick) {
     body = `${_mdCards(mds)}
       ${ms.length ? '' : `<div class="h-empty"><div style="font-size:44px;margin-bottom:10px">🏏</div><div style="font-size:16px;font-weight:700;color:var(--text)">No matches yet</div><div style="margin-top:4px">Tap + to start your first match</div></div>`}
       ${sec('Live now', live)}
+      ${_nightHomeHTML(ms)}
       <div id="hf-me"></div>
       <div id="hf-heroes"></div>
       ${sec('Upcoming', soon)}
@@ -1432,6 +1452,12 @@ async function renderHome(quick) {
   if (_homePill === 'all') _homeFeedFill(ms, recent);
 }
 
+// Home: "Which one are you?" while this phone has no name, and the way into the last night
+function _nightHomeHTML(ms) {
+  const key = _nightLatest(ms), n = key ? ms.filter(m => _nightCounts(m) && _nightOf(m.created_at) === key).length : 0, me = _getUserProfile();
+  return (!me && !localStorage.getItem('bc_viewer') && ms.length ? `<button id="hf-who" class="h-row" style="margin-top:14px" onclick="showOnboarding()"><span class="h-ava" style="background:#1f7a40">👋</span><span style="flex:1"><span class="nm" style="display:block">Which one are you?</span><span class="sub" style="display:block">One tap, then see your own scores</span></span><span class="rt">›</span></button>` : '')
+    + (key ? `<button id="hf-night" class="h-row" style="margin-top:14px" onclick="navigate('night/${key}')"><span class="h-ava" style="background:#10261a">🌙</span><span style="flex:1"><span class="nm" style="display:block">Latest night</span><span class="sub" style="display:block">${_escHtml(_nightLabel(key))} · ${_plu(n, 'match', 'matches')}</span></span><span class="rt">›</span></button>` : '');
+}
 // The rest of the home feed: you, the last match's heroes, the group's leaders, betting points, teams.
 // Each part fills in when its data arrives, so the matches never wait for it.
 async function _homeFeedFill(ms, recent) {
@@ -2479,7 +2505,7 @@ function _cedPick(b, f, v) { _ced.d[f] = _ced.d[f] === v ? '' : v; b.parentNode.
 function _cedFace(b, f) { _ced.avatar = f; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
 const _cedTakenMsg = n => `Another phone already uses the name “${n}”. Add your surname or a nickname, or ask the admin to reset it.`;
 // everyone who signs up fills these once, so the scorer knows how they play
-function _needsMatchDetails() { const u = _getUserProfile(); return !!(u && u.name && !u.detailsDone); }
+function _needsMatchDetails() { const u = _getUserProfile(); return !!(u && u.name && !u.detailsDone && u.via !== 'pick'); }   // picked by one tap: details stay optional (Edit my player card)
 function askMatchDetails() { const u = _getUserProfile(); if (u && u.name && !document.getElementById('card-ed')) openCardEditor(encodeURIComponent(u.name), true); }
 function _drawCardEditor() {
   const c = _ced; if (!c) return;
@@ -10421,6 +10447,7 @@ async function renderSummary(matchId) {
           <div style="text-align:center;margin-top:10px;color:#9ca3af;font-size:12px">${m.team_a} vs ${m.team_b} \u2022 ${m.overs} overs</div>
         </div>
         <div class="p-4 space-y-4">
+        <div id="sum-night" class="no-print"></div>
         ${(()=>{
           const isFourInnings = (m.total_innings || 2) >= 4;
           const labels = ['1st Innings','2nd Innings','3rd Innings','4th Innings'];
@@ -10508,6 +10535,7 @@ async function renderSummary(matchId) {
       </div>`;
     if (window._scrollToHeroes) { window._scrollToHeroes = 0; setTimeout(() => document.getElementById('bc-heroes')?.scrollIntoView({ block: 'start' }), 60); }
     window._lastMatchData = { match: m, players: res.players||[], innings: inns };
+    _nightOnSummary(matchId);
   } catch(e) { app.innerHTML = `<div class="p-4">Error loading summary</div>`; }
 }
 
@@ -12498,7 +12526,7 @@ function _lvPaint(animate) {
   // ---- actions ----
   let canNotify = false;
   try { canNotify = isLive && 'Notification' in window && 'serviceWorker' in navigator && Notification.permission === 'default' && !localStorage.getItem('push_inline_dismissed'); } catch(e) {}
-  _lvSet('lv-s-actions', (full && isLive ? `<button class="lv-btn pri" onclick="navigate('scoring/${E(m.match_id)}')">🏏 Open scoring panel</button>` : '')
+  _lvSet('lv-s-actions', (isDone ? `<button id="lv-sum" class="lv-btn pri" onclick="navigate('summary/${E(m.match_id)}')">See the result and everyone's night</button>` : '') + (full && isLive ? `<button class="lv-btn pri" onclick="navigate('scoring/${E(m.match_id)}')">🏏 Open scoring panel</button>` : '')
     + (canNotify ? `<button class="lv-btn quiet" onclick="try{localStorage.setItem('push_inline_dismissed','1')}catch(e){};this.remove();_allowPush()">🔔 Tell me about wickets and the result</button>` : ''));
   const wrap = document.getElementById('lv-watch-live-wrap'); if(wrap) wrap.style.display = isLive ? '' : 'none';
 
@@ -12758,96 +12786,221 @@ document.addEventListener('keydown', e => {
   else if (key === 's' || key === 'S') { e.preventDefault(); swapStrike(); }
 });
 
-// ── ONBOARDING ──────────────────────────────────────────
-const ONBOARD_SLIDES = [
-  { emoji: '🏏', title: 'Welcome to Box Cricket', body: 'The easiest way to score, watch and enjoy box cricket with your friends — right from your phone.' },
-  { emoji: '📹', title: 'Every Ball Recorded', body: 'Enable camera and every ball gets saved as a video clip automatically. Review sixes, wickets and more.' },
-  { emoji: '👁', title: 'Live for Everyone', body: 'Friends can open the app and watch live scores, ball-by-ball commentary and scorecard in real time.' },
-  { emoji: '🚀', title: "You're all set!", body: 'Enter your name and phone. Next, a few match details.', isProfile: true }
-];
+// ===== THE NIGHT =====
+// Every match played between 6 am and 6 am (India time) is one night. A night has: "Your night" (one player's
+// card), everyone's numbers, and one WhatsApp message for the group. Page: #night/2026-12-24[/Player name]
+function _nightOf(t) { const d = Date.parse(String(t || '').replace(' ', 'T') + 'Z'); return isFinite(d) ? new Date(d - 30 * 60e3).toISOString().slice(0, 10) : ''; }
+function _nightLabel(k) { const d = new Date(k + 'T12:00:00'); return isFinite(d) ? d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) : 'Last night'; }
+const _nightKeyName = n => String(n || '').toLowerCase().trim().replace(/\s+/g, ' ');
+const _nightCounts = m => m.status === 'completed' || (_matchIsStale(m) && !!(m.inn1 && m.inn1.balls));
+const _nightTie = w => /^tie/i.test(String(w || ''));
+const _plu = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+const _nightOv = b => formatOvers(b).replace(/\.0$/, '');
+// "rohan" here and "Rohan" there: show the one typed properly
+const _nightNicer = (a, b) => !a || (/^[a-z]/.test(a) && /^[A-Z]/.test(b)) ? b : a;
+function _nightLatest(ms) { return ms.filter(_nightCounts).map(m => _nightOf(m.created_at)).filter(Boolean).sort().pop() || ''; }
+async function _nightLoad(key, ms) {
+  ms = ms || await _loadMatches();
+  key = /^\d{4}-\d\d-\d\d$/.test(key || '') ? key : _nightLatest(ms);
+  const list = ms.filter(m => key && _nightCounts(m) && _nightOf(m.created_at) === key).sort((a, b) => _byNewest(b, a));
+  const scs = await Promise.all(list.map(m => apiCall('get_scorecard', { match_id: m.match_id }).catch(() => null)));
+  if (scs.some(s => !s || s.error || !s.match)) throw new Error('night incomplete');
+  return _nightBuild(key, list, scs);
+}
+function _nightBuild(key, list, scs) {
+  // "neel" in one match and "Neel" in the next are the same player
+  const seen = {}, note = n => { const k = _nightKeyName(n); if (k) seen[k] = _nightNicer(seen[k], String(n).trim()); }, canon = n => seen[_nightKeyName(n)] || String(n).trim();
+  scs.forEach(sc => { (sc.players || []).forEach(p => note(p.name)); (sc.innings || []).forEach(i => ['batting', 'bowling', 'fielding'].forEach(f => (i[f] || []).forEach(p => note(p.name)))); });
+  const X = {}, get = n => { const c = canon(n); return X[c] || (X[c] = { name: c, r: 0, b: 0, f4: 0, f6: 0, w: 0, rc: 0, bb: 0, dots: 0, c: 0, ro: 0, hs: 0, bw: 0, mat: 0, won: 0, pts: 0 }); };
+  const all = [], results = [];
+  scs.forEach((sc, i) => {
+    const m = sc.match, inns = sc.innings || [], sides = {};
+    (sc.players || []).forEach(p => { const k = canon(p.name); (sides[k] = sides[k] || new Set()).add(p.team); });
+    Object.entries(sides).forEach(([n, t]) => { const x = get(n); x.mat++; if (t.size === 1 && m.winner && t.has(m.winner)) x.won++; });
+    inns.forEach(inn => {
+      const c = Object.assign({}, inn);
+      ['batting', 'bowling', 'fielding'].forEach(f => { c[f] = (inn[f] || []).filter(p => p.name).map(p => Object.assign({}, p, { name: canon(p.name) })); });
+      c.batting.forEach(p => { const x = get(p.name); x.hs = Math.max(x.hs, p.runs || 0); });
+      c.bowling.forEach(p => { const x = get(p.name); x.bw = Math.max(x.bw, p.wickets || 0); });
+      c.fielding.forEach(p => { const x = get(p.name); x.c += p.catches || 0; x.ro += p.runouts || 0; });
+      all.push(c);
+    });
+    const first = m.batting_first || (inns[0] && inns[0].batting_team) || m.team_a, second = first === m.team_a ? m.team_b : m.team_a;
+    const tot = t => { const a = inns.filter(x => x.batting_team === t); return a.length ? a.map(x => x.total_runs + '/' + x.total_wickets).join(' & ') : '–'; };
+    results.push({ id: m.match_id, first, second, s1: tot(first), s2: tot(second), winner: m.winner === first || m.winner === second ? m.winner : '', tie: _nightTie(m.winner) || (m.status === 'completed' && !m.winner) });
+  });
+  computeMVP(all).forEach(p => Object.assign(get(p.name), { r: p.r, b: p.b, f4: p.f4, f6: p.f6, w: p.w, rc: p.rc, bb: p.bb, dots: p.dots, pts: p.pts }));
+  const rows = Object.values(X).sort((a, b) => a.name.localeCompare(b.name));
+  return { key, ids: list.map(m => m.match_id), start: list.length ? list[0].created_at : '', rows, results, best: rows.slice().sort((a, b) => b.pts - a.pts).find(p => p.pts > 0) || null };
+}
+function _nightLine(x) {
+  return [x.b || x.r ? _plu(x.r, 'run') + ' off ' + x.b : '', x.w ? _plu(x.w, 'wicket') : x.bb ? 'bowled ' + _plu(_nightOv(x.bb), 'over') : '', x.c ? _plu(x.c, 'catch', 'catches') : '', x.ro ? _plu(x.ro, 'run-out') : ''].filter(Boolean).join(' · ') || 'Played ' + _plu(x.mat, 'match', 'matches');
+}
+// What this player had done before the night (from their profile). null when the profile did not load.
+function _nightBefore(prof, N) {
+  if (!prof || prof.error || !prof.matches) return null;
+  const old = prof.matches.filter(m => !N.ids.includes(m.match_id) && String(m.date || '') < String(N.start));
+  const o = { n: old.length, r: 0, w: 0, best: 0, bw: 0, nights: new Set(old.map(m => _nightOf(m.date))).size };
+  old.forEach(m => { (m.batting || []).forEach(b => { o.r += b.runs; o.best = Math.max(o.best, b.runs); }); (m.bowling || []).forEach(b => { o.w += b.wickets; o.bw = Math.max(o.bw, b.wickets); }); });
+  return o;
+}
+const _NIGHT_RUNS = [50, 100, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000], _NIGHT_WKTS = [5, 10, 25, 50, 75, 100, 150, 200];
+// True, kind lines about one player's night, best first. Nobody is told they came last.
+function _nightFacts(x, N, old) {
+  const F = [], passed = (L, a, b) => L.filter(v => a < v && b >= v).pop();
+  if (N.best && N.best.name === x.name) F.push(['🏆', 'Player of the night']);
+  if (old && old.n) {
+    if (x.hs > old.best && x.hs >= 5) F.push(['🔥', 'New best score: ' + x.hs + ' (it was ' + old.best + ')']);
+    if (x.bw > old.bw && x.bw >= 2) F.push(['🎯', 'Most wickets in one innings so far: ' + x.bw]);
+  }
+  if (old) {
+    const r = passed(_NIGHT_RUNS, old.r, old.r + x.r), w = passed(_NIGHT_WKTS, old.w, old.w + x.w);
+    if (r) F.push(['📈', 'Passed ' + r + ' runs in total']);
+    if (w) F.push(['📈', 'Reached ' + w + ' wickets in total']);
+  }
+  [['r', 'runs', '🏏', 10], ['f6', 'sixes', '💥', 2], ['w', 'wickets', '🎯', 2], ['c', 'catches', '🧤', 2]].forEach(([k, l, i, min]) => {
+    const top = Math.max(...N.rows.map(p => p[k])); if (x[k] < min || x[k] !== top) return;
+    F.push([i, (N.rows.filter(p => p[k] === top).length > 1 ? 'Joint most ' : 'Most ') + l + ' of the night: ' + top]); });
+  if (old && old.nights && x.hs <= old.best && x.r > old.r / old.nights && x.r >= 5) F.push(['👍', 'More runs than a usual night (' + Math.round(old.r / old.nights) + ')']);
+  if (x.won) F.push(['✅', x.won === x.mat ? (x.mat === 1 ? 'Won the match' : 'Won all ' + x.mat + ' matches') : 'Won ' + x.won + ' of ' + x.mat + ' matches']);
+  if (x.c) F.push(['🧤', 'Held ' + _plu(x.c, 'catch', 'catches')]);
+  if (x.dots >= 3) F.push(['🧱', 'Bowled ' + x.dots + ' dot balls']);
+  if (x.f6 || x.f4) F.push(['💥', [x.f6 ? _plu(x.f6, 'six', 'sixes') : '', x.f4 ? _plu(x.f4, 'four') : ''].filter(Boolean).join(' and ')]);
+  if (old && !old.n) F.push(['🌱', 'First night on the record. This is the one to beat.']);
+  if (!F.length) F.push(['🤝', 'Played ' + _plu(x.mat, 'match', 'matches') + ' for the team']);
+  return F.slice(0, 3);
+}
+function _nightNext(x, old) {   // the next round number, whichever is closer
+  if (!old) return null;
+  const o = [[old.r + x.r, _NIGHT_RUNS, 'run'], [old.w + x.w, _NIGHT_WKTS, 'wicket']].map(([v, L, u]) => { const t = L.find(n => n > v); return v > 0 && t ? { left: t - v, t, u, pc: Math.round(v * 100 / t) } : null; }).filter(Boolean);
+  return o.sort((a, b) => b.pc - a.pc)[0] || null;
+}
+function _nightStats(x) {   // the number boxes on the card and on the shared picture: only what this player did
+  const st = x.b || x.r ? [[x.r, (x.r === 1 ? 'run' : 'runs') + (x.b ? ' off ' + x.b : '')]] : [];
+  if (x.bb || x.w) st.push([x.w, (x.w === 1 ? 'wicket' : 'wickets') + (x.bb ? ' in ' + _nightOv(x.bb) + ' ov' : '')]);
+  if (x.c + x.ro) st.push([x.c + x.ro, x.c && x.ro ? 'catches, run-outs' : x.ro ? (x.ro === 1 ? 'run-out' : 'run-outs') : x.c === 1 ? 'catch' : 'catches']);
+  st.push([x.mat, x.mat === 1 ? 'match' : 'matches']); return st;
+}
+function _nightCardHTML(x, N, old) {
+  const E = _escHtml, mine = _isMe(x.name), nx = _nightNext(x, old);
+  const st = _nightStats(x);
+  return `<div class="nt-card" id="nt-card">
+    <div class="nt-who">${_faceAva(x.name, '', 'width:56px;height:56px;border-radius:50%;flex:none;overflow:hidden;display:inline-flex')}<div style="min-width:0"><div class="nt-k">${mine ? 'Your night' : 'Their night'} · ${E(_nightLabel(N.key))}</div><div class="nt-n">${E(x.name)}</div></div></div>
+    <div class="nt-st">${st.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${_nightFacts(x, N, old).map(([i, t]) => `<div class="nt-f"><i>${i}</i>${E(t)}</div>`).join('')}
+    ${nx ? `<div class="nt-nx"><div><span>Next</span><b>${_plu(nx.left, nx.u)} to ${nx.t}</b></div><div class="nt-bar"><i style="width:${nx.pc}%"></i></div></div>` : ''}
+    <div class="nt-a"><button onclick="_nightShareCard(${E(JSON.stringify(x.name))})">Share ${mine ? 'my' : 'this'} card</button>${mine ? '<button class="q" onclick="showOnboarding()">Not you?</button>' : ''}</div></div>`;
+}
+function _nightAskHTML(N) {
+  return `<div class="nt-ask" id="nt-ask"><b>Which one are you?</b><span>Tap your name to see your night.</span><div class="nt-names">${N.rows.map(p => `<button onclick="_pickMe(${_escHtml(JSON.stringify(p.name))})">${_escHtml(p.name)}</button>`).join('')}</div>
+    <button class="q" onclick="_pickViewer()">Just watching</button></div>`;
+}
+const _NIGHT_WA = 'width:100%;min-height:52px;border:0;border-radius:14px;background:#128C4B;color:#fff;font:inherit;font-size:17px;font-weight:800;cursor:pointer;touch-action:manipulation';
+let _NIGHT = null;
+async function _nightMine(N, name) {   // the card for this phone's owner, or for the player asked for
+  const x = N.rows.find(p => name ? _nightKeyName(p.name) === _nightKeyName(name) : _isMe(p.name));
+  if (x) { let prof = null; try { prof = await apiCall('get_player_profile', { player_name: x.name }); } catch(e) {} return _nightCardHTML(x, N, _nightBefore(prof, N)); }
+  return name || _getUserProfile() || localStorage.getItem('bc_viewer') ? '' : _nightAskHTML(N);
+}
+async function renderNight(key, who) {
+  _homeCss(); let name = ''; try { name = decodeURIComponent(who || ''); } catch(e) {}
+  const E = _escHtml, here = () => _stillOn('night', key);
+  const page = (t, h) => { app.innerHTML = _homeHeader(E(t), true) + `<div style="flex:1;padding:12px 12px calc(86px + env(safe-area-inset-bottom,0px))">${h}</div>`; };
+  page(key ? _nightLabel(key) : 'The night', '<div style="padding:40px"><div class="spin" style="margin:auto"></div></div>');
+  let N; try { N = await _nightLoad(key); } catch(e) { if (here()) page('The night', '<div class="h-empty">Could not load the matches. Check your connection.<br><br><button class="h-btn" onclick="route()">Try again</button></div>'); return; }
+  if (!here()) return;
+  if (!N.rows.length) { page(key ? _nightLabel(key) : 'The night', '<div class="h-empty">No finished matches for this night.</div>'); return; }
+  const card = await _nightMine(N, name); if (!here()) return; _NIGHT = N;
+  page(_nightLabel(N.key), `${card}
+    <button id="nt-send" onclick="_nightSend()" style="${_NIGHT_WA};margin-top:12px">Send the night to the group</button>
+    <div class="h-sec"><h2>Results</h2></div>${N.results.map(r => `<button class="h-row" style="margin-bottom:8px" onclick="navigate('summary/${E(r.id)}')"><span style="min-width:0;flex:1"><span class="nm" style="display:block">${E(r.winner ? r.winner + ' won' : r.tie ? 'Match tied' : 'Not finished')}</span><span class="sub" style="display:block">${E(r.first)} ${r.s1} · ${E(r.second)} ${r.s2}</span></span><span class="rt">›</span></button>`).join('')}
+    <div class="h-sec"><h2>Everyone</h2></div>${N.rows.map(p => `<button class="h-row" style="margin-bottom:8px" onclick="navigate('night/${N.key}/${encodeURIComponent(p.name).replace(/'/g, '%27')}')">${_faceAva(p.name)}<span style="min-width:0;flex:1"><span class="nm" style="display:block">${E(p.name)}</span><span class="sub" style="display:block">${E(_nightLine(p))}</span></span><span class="rt">›</span></button>`).join('')}`);
+}
+// The result screen shows the same card for the whole night, so nobody has to look for it.
+async function _nightOnSummary(matchId) {
+  _homeCss();
+  const m = (state.allMatches || []).find(x => x.match_id === matchId); if (!m) return;
+  let N, card; try { N = await _nightLoad(_nightOf(m.created_at), state.allMatches); if (!N.rows.length) return; card = await _nightMine(N); } catch(e) { return; }
+  const el = document.getElementById('sum-night'); if (!el || !_stillOn('summary', matchId)) return; _NIGHT = N;
+  el.innerHTML = `${card}<button id="nt-send" onclick="_nightSend()" style="${_NIGHT_WA};margin-top:12px">Send the night to the group</button>
+    <button class="h-btn" style="margin-top:8px" onclick="navigate('night/${N.key}')">See everyone's night</button>`;
+}
+function _nightText(N) {
+  const w = N.results.filter(r => r.winner).reduce((a, r) => (a[r.winner] = (a[r.winner] || 0) + 1, a), {}), t = Object.entries(w).sort((a, b) => b[1] - a[1]);
+  const head = N.results.length > 1 && t.length ? t.map(([n, c]) => n + ' ' + c).join(' – ') : '';
+  return ['🏏 *Box cricket, ' + _nightLabel(N.key) + '*', head ? 'Wins: ' + head : '', '',
+    ...N.results.map(r => (r.winner ? '🏆 *' + r.winner + '* won' : r.tie ? '🤝 Tied' : '⏸ Not finished') + ': ' + r.first + ' ' + r.s1 + ', ' + r.second + ' ' + r.s2),
+    N.best ? '\n⭐ Player of the night: *' + N.best.name + '*' : '', '\n*Everyone*', ...N.rows.map(p => '• ' + p.name + ': ' + _nightLine(p)),
+    '\nSee your own card 👉 ' + BC_APP_URL + '#night/' + N.key].filter((l, i) => l !== '' || i === 2).join('\n');
+}
+function _nightSend() { if (_NIGHT) location.href = 'https://wa.me/?text=' + encodeURIComponent(_nightText(_NIGHT)); }
+function _nightBlob(x, N, facts) {
+  const c = _cardCanvas(), ctx = c.getContext('2d'), F = '-apple-system, Segoe UI, Roboto, sans-serif'; _cardBase(ctx, 'The night · ' + _nightLabel(N.key));
+  ctx.fillStyle = '#fff'; _fit(ctx, x.name, 936, 120, '900'); ctx.fillText(x.name, 72, 240);
+  const st = _nightStats(x), W = (936 - 24 * (st.length - 1)) / st.length;
+  st.forEach(([v, l], i) => { const X0 = 72 + i * (W + 24); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(X0, 420, W, 260, 28) : ctx.rect(X0, 420, W, 260); ctx.fill();
+    ctx.textAlign = 'center'; ctx.fillStyle = i ? '#fff' : '#facc15'; ctx.font = '900 130px ' + F; ctx.fillText(String(v), X0 + W / 2, 450); ctx.fillStyle = 'rgba(255,255,255,.8)'; _fit(ctx, l, W - 20, 34, '700'); ctx.fillText(l, X0 + W / 2, 614); ctx.textAlign = 'left'; });
+  facts.forEach(([i, t], k) => { ctx.font = '52px ' + F; ctx.fillStyle = '#fff'; ctx.fillText(i, 72, 764 + k * 130); _fit(ctx, t, 830, 48, '700'); ctx.fillText(t, 160, 768 + k * 130); });
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+async function _nightShareCard(name) {
+  const N = _NIGHT, x = N && N.rows.find(p => p.name === name); if (!x) return;
+  let prof = null; try { prof = await apiCall('get_player_profile', { player_name: name }); } catch(e) {}
+  const blob = await _nightBlob(x, N, _nightFacts(x, N, _nightBefore(prof, N))); if (!blob) { showToast('Could not make the card'); return; }
+  const file = new File([blob], name.replace(/[^\w-]+/g, '_') + '-night.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: '🏏 ' + name + ', ' + _nightLabel(N.key) }); return; } catch(e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); showToast('Card saved. Send it on WhatsApp');
+}
 
+// ── ONBOARDING ──────────────────────────────────────────
 function _getUserProfile() {
   try { return JSON.parse(localStorage.getItem('cricket_user_profile') || 'null'); } catch(e) { return null; }
 }
-function _saveUserProfile(name, avatar, phone) {
-  localStorage.setItem('cricket_user_profile', JSON.stringify({ name, avatar, phone: phone || '', savedAt: Date.now() }));
+// First open: one tap on your name. No phone number, no slides, and "Just watching" is always there.
+function _pickDone() {
+  localStorage.setItem('cricket_onboarded', '1'); document.getElementById('onboarding-overlay')?.remove();
+  if (['home', 'night', 'summary'].includes(getRoute().page)) route();
 }
-
-function showOnboarding() {
-  if(document.getElementById('onboarding-overlay')) return;
-  const avatars = ['🏏','🎯','⚡','🔥','💪','🦁','🐯','🦅'];
-  let slide = 0;
-  let pickedAvatar = avatars[0];
-
-  const el = document.createElement('div');
-  el.id = 'onboarding-overlay';
-  el.style.cssText = 'position:fixed;inset:0;z-index:99990;background:var(--bar);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,sans-serif';
-
-  function render() {
-    const s = ONBOARD_SLIDES[slide];
-    const isLast = slide === ONBOARD_SLIDES.length - 1;
-    const dots = ONBOARD_SLIDES.map((_,i) => `<div style="width:${i===slide?'20':'8'}px;height:8px;border-radius:4px;background:${i===slide?'#16a34a':'rgba(255,255,255,0.25)'};transition:all 0.3s"></div>`).join('');
-
-    el.innerHTML = `
-      <div style="max-width:360px;width:100%;text-align:center">
-        <div style="font-size:80px;margin-bottom:24px;line-height:1">${s.emoji}</div>
-        <h2 style="color:#fff;font-size:24px;font-weight:800;margin:0 0 12px;line-height:1.2">${s.title}</h2>
-        <p style="color:rgba(255,255,255,0.65);font-size:15px;line-height:1.6;margin:0 0 32px">${s.body}</p>
-        ${s.isProfile ? `
-          <div style="margin-bottom:24px;display:flex;flex-direction:column;gap:12px">
-            <input id="ob-name" type="text" placeholder="Your name" maxlength="30"
-              style="width:100%;padding:14px 16px;border-radius:12px;border:2px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;font-size:16px;text-align:center;outline:none;box-sizing:border-box;-webkit-appearance:none"
-              oninput="this.style.borderColor=this.value.trim()?'#16a34a':'rgba(255,255,255,0.2)'" />
-            <input id="ob-phone" type="tel" placeholder="Phone number" maxlength="15"
-              style="width:100%;padding:14px 16px;border-radius:12px;border:2px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;font-size:16px;text-align:center;outline:none;box-sizing:border-box;-webkit-appearance:none"
-              oninput="this.style.borderColor=this.value.trim()?'#16a34a':'rgba(255,255,255,0.2)'" />
-          </div>
-        ` : ''}
-        <button onclick="_obNext()" id="ob-btn"
-          style="width:100%;padding:16px;border-radius:14px;border:none;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-size:17px;font-weight:800;cursor:pointer;touch-action:manipulation;margin-bottom:20px">
-          ${isLast ? 'Get Started →' : 'Next →'}
-        </button>
-        <div style="display:flex;justify-content:center;gap:6px;align-items:center">${dots}</div>
-        ${slide > 0 ? `<button onclick="_obBack()" style="margin-top:16px;background:none;border:none;color:rgba(255,255,255,0.4);font-size:13px;cursor:pointer;touch-action:manipulation">← Back</button>` : ''}
-      </div>`;
-    if(s.isProfile) setTimeout(() => document.getElementById('ob-name')?.focus(), 100);
+function _pickMe(name) {
+  name = String(name || '').trim().slice(0, 30); if (!name) return;
+  const u = _getUserProfile();
+  if (u && u.name && u.via !== 'pick') _linkMe(name);   // signed up before: keep that sign-up, link the scorebook name
+  else {
+    _linkMe(''); localStorage.setItem('cricket_user_profile', JSON.stringify({ name, avatar: '🏏', phone: '', via: 'pick', savedAt: Date.now() }));
+    apiCall('register_user', { name, phone: '', device: navigator.userAgent.slice(0, 80), source: localStorage.getItem('_usr_src') || 'direct', landed: localStorage.getItem('_usr_land') || '' }).catch(() => {});
   }
-
-  window._obPickAvatar = (a, btn) => {
-    pickedAvatar = a;
-    document.querySelectorAll('[id^="ob-av-"]').forEach(b => {
-      b.style.borderColor = 'rgba(255,255,255,0.15)';
-      b.style.background = 'rgba(255,255,255,0.05)';
-    });
-    btn.style.borderColor = '#16a34a';
-    btn.style.background = 'rgba(22,163,74,0.2)';
-  };
-  window._obNext = () => {
-    const s = ONBOARD_SLIDES[slide];
-    if(s.isProfile) {
-      const name = document.getElementById('ob-name')?.value.trim();
-      const phone = document.getElementById('ob-phone')?.value.trim();
-      if(!name) { document.getElementById('ob-name').style.borderColor='#ef4444'; document.getElementById('ob-name').placeholder='Please enter your name'; return; }
-      if(!phone) { document.getElementById('ob-phone').style.borderColor='#ef4444'; document.getElementById('ob-phone').placeholder='Please enter phone number'; return; }
-      _saveUserProfile(name, pickedAvatar, phone);
-      localStorage.setItem('cricket_onboarded', '1');
-      // Log to server (fire and forget)
-      const device = navigator.userAgent.slice(0,80);
-      apiCall('register_user', {name, phone, device, source: localStorage.getItem('_usr_src')||'direct', landed: localStorage.getItem('_usr_land')||''}).catch(()=>{});
-      el.remove();
-      askMatchDetails();
-      return;
-    }
-    slide++;
-    render();
-  };
-  window._obBack = () => { if(slide > 0) { slide--; render(); } };
-
+  localStorage.removeItem('bc_viewer'); showToast('Hi ' + name + '!'); _pickDone();
+}
+function _pickViewer() { localStorage.setItem('bc_viewer', '1'); showToast('Enjoy the cricket'); _pickDone(); }
+async function showOnboarding() {
+  if (document.getElementById('onboarding-overlay')) return;
+  _homeCss(); const E = _escHtml, el = document.createElement('div'); el.id = 'onboarding-overlay';
+  el.innerHTML = `<div class="ob-top"><h2>Which one are you?</h2><p>Tap your name to see your own scores.</p>
+    <input id="ob-name" type="search" maxlength="30" autocomplete="off" placeholder="Search or type your name" aria-label="Search or type your name"></div>
+    <div id="ob-list"><div class="spin" style="margin:40px auto"></div></div>
+    <div class="ob-bot"><button id="ob-watch" onclick="_pickViewer()">Just watching</button></div>`;
   document.body.appendChild(el);
-  render();
+  let recent = [], all = [], when = '', q = '';
+  const draw = () => { const box = document.getElementById('ob-list'); if (!box) return;
+    const k = _nightKeyName(q), list = k ? all.filter(n => _nightKeyName(n).includes(k)).slice(0, 12) : recent.length ? recent : all.slice(0, 30);
+    const exact = k && all.concat(recent).some(n => _nightKeyName(n) === k);
+    box.innerHTML = (list.length ? `<div class="ob-h">${k ? 'In the scorebook' : recent.length ? 'Played ' + E(when) : 'Players'}</div><div class="ob-g">${list.map(n => `<button data-n="${E(n)}">${_faceAva(n, '', 'width:40px;height:40px;border-radius:50%;flex:none;overflow:hidden;display:inline-flex')}<span>${E(n)}</span></button>`).join('')}</div>` : '')
+      + (k && !exact ? `<button class="ob-new" data-n="${E(q.trim())}">I'm new: add “${E(q.trim())}”</button>` : '') + (!k && !list.length ? '<div class="ob-h">Type your name above, or just watch.</div>' : ''); };
+  el.querySelector('#ob-list').onclick = e => { const b = e.target.closest('[data-n]'); if (b) _pickMe(b.dataset.n); };
+  el.querySelector('#ob-name').oninput = e => { q = e.target.value; draw(); };
+  try {
+    const [ms, ps] = await Promise.all([_loadMatches(), _loadPlayers()]);
+    all = ps.slice().sort((a, b) => (b.matches || 0) - (a.matches || 0)).map(p => p.name);
+    const key = ms.filter(m => m.status !== 'created').map(m => _nightOf(m.created_at)).filter(Boolean).sort().pop();
+    if (key) { when = _nightLabel(key); const seen = {};
+      const scs = await Promise.all(ms.filter(m => m.status !== 'created' && _nightOf(m.created_at) === key).map(m => apiCall('get_scorecard', { match_id: m.match_id }).catch(() => null)));
+      scs.forEach(s => ((s && s.players) || []).forEach(p => { const k = _nightKeyName(p.name); if (k) seen[k] = _nightNicer(seen[k], p.name); }));
+      recent = Object.values(seen).sort((a, b) => a.localeCompare(b)); }
+  } catch(e) {}
+  draw();
 }
 
-const _VIEWER_PAGES = ['live', 'scorecard', 'summary', 'timeline'];
+const _VIEWER_PAGES = ['night', 'live', 'scorecard', 'summary', 'timeline'];
 let _onboardingPending = false;
 function _checkOnboarding() {
   if(_VIEWER_PAGES.includes(getRoute().page)) { _onboardingPending = true; return; }   // opened from a shared link: show the match, not a slideshow
