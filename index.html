@@ -1390,13 +1390,13 @@ async function _loadPlayers() { try { const r = await apiCall('list_all_players'
 async function renderHome(quick) {
   _homeCss();
   const tab = _homeTab;
-  if (!quick || !state.allMatches) app.innerHTML = _homeHeader('Box Cricket') + _homeTabsHTML() + '<div class="flex-1 flex items-center justify-center flex-col gap-3" style="padding:40px"><div class="spin"></div></div>';
+  if (!quick || !state.allMatches) app.innerHTML = _homeHeader('Box Cricket') + `<div class="sx-row">${_sixerSwitch()}</div>` + _homeTabsHTML() + '<div class="flex-1 flex items-center justify-center flex-col gap-3" style="padding:40px"><div class="spin"></div></div>';
   // Match Day cards come from another server: draw the matches at once, add those cards when they arrive
   if (tab === 'matches' && !quick) _loadMatchDays().then(x => { const changed = JSON.stringify(x) !== JSON.stringify(window._homeMds || []); window._homeMds = x; if (changed && _stillOn('home') && _homeTab === 'matches') renderHome(true); });
   const ms = (quick && state.allMatches) ? state.allMatches : await _loadMatches();
   const mds = window._homeMds || [];
   if (!_stillOn('home') || tab !== _homeTab) return;
-  const wrap = inner => _homeHeader('Box Cricket') + _homeTabsHTML() + `<div class="h-feed-bg" style="flex:1;padding:4px 12px calc(86px + env(safe-area-inset-bottom,0px))">${inner}</div>`;
+  const wrap = inner => _homeHeader('Box Cricket') + `<div class="sx-row">${_sixerSwitch()}</div>` + _homeTabsHTML() + `<div class="h-feed-bg" style="flex:1;padding:4px 12px calc(86px + env(safe-area-inset-bottom,0px))">${inner}</div>`;
   if (tab === 'teams') { app.innerHTML = wrap(_homeTeamsHTML(ms)); return; }
   if (tab === 'players' || tab === 'leaders') {
     if (!_homePlayers) { app.innerHTML = wrap('<div style="text-align:center;padding:40px"><div class="spin" style="margin:auto"></div></div>'); await _loadPlayers(); if (!_stillOn('home') || tab !== _homeTab) return; }
@@ -1570,6 +1570,29 @@ function _drawMatches(ms) {
     <div style="flex:1;padding:0 12px calc(86px + env(safe-area-inset-bottom,0px))">${body || '<div class="h-empty">Nothing here yet.</div>'}</div>`;
 }
 
+// ==================== SIXER STREET (the game) ====================
+// The same idea as Fruit / Dates in Trade OS: a switch, a cover in the other app's colours, and a way back.
+const SIXER_URL = 'https://sixerstreet.tech/', SIXER_ICON = 'data:image/webp;base64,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';
+const _isInstalled = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const _sixerSwitch = () => `<div class="sx-sw" role="group" aria-label="Which app"><b aria-current="true"><span>🏏</span>Scorer</b><button onclick="openSixer()"><img src="${SIXER_ICON}" alt="" width="28" height="28">Sixer Street</button></div>`;
+let _sixerGoing = false;
+function openSixer() {
+  if (_sixerGoing) return;
+  if (navigator.onLine === false) { showToast('No internet. The game needs a connection.'); return; }
+  if (getRoute().page === 'scoring' && !confirm('Leave the scoring screen and open the game?')) return;
+  _sixerGoing = true; _closeSheets();
+  let first = true; try { first = !localStorage.getItem('bc_sixer'); localStorage.setItem('bc_sixer', '1'); } catch(e) {}
+  const c = document.createElement('div'); c.id = 'sx-cover'; c.setAttribute('role', 'status');
+  c.innerHTML = `<div><img src="${SIXER_ICON}" alt="" width="84" height="84"><b>SIXER <i>STREET</i></b><small>3D box cricket game</small>${first ? '<small class="d">First time: about 25 MB to load</small>' : ''}</div>`;
+  document.body.appendChild(c);
+  // An installed app opens other sites in a window with its own Done button, so the game shows its back tab only in a browser.
+  setTimeout(() => { location.href = SIXER_URL + '?from=boxcricket' + (_isInstalled() ? '' : '&back=1'); }, first ? 1100 : 500);
+  setTimeout(_sixerDone, 8000);
+}
+function _sixerDone() { _sixerGoing = false; const c = document.getElementById('sx-cover'); if (c) c.remove(); }
+window.addEventListener('pageshow', e => { if (e.persisted) _sixerDone(); });   // back from the game: the phone may bring this page back still covered
+document.addEventListener('visibilitychange', () => { if (!document.hidden) _sixerDone(); });
+
 // ==================== SIDE MENU ====================
 // Every screen of the app in one list that slides in from the left. Sections fold; this phone remembers which are open.
 const MENU_ICON = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>';
@@ -1597,7 +1620,7 @@ function _menuDraw() {
   const av = me && ((_homePlayers || []).find(p => p.name.toLowerCase() === me.toLowerCase()) || {}).avatar;
   el.innerHTML = `<div class="mn-top"><button class="mn-me" id="bc-more-me" onclick="_closeSheets();openMyProfile()">${me ? _pava(me, av) : '<span class="h-ava" style="background-color:#1f7a40">👋</span>'}<span style="min-width:0"><b>${me ? E(me) : 'Which one are you?'}</b><small>${me ? 'My profile' : 'Pick your name'}</small></span></button>
     <button class="mn-x" onclick="closeMenu()" aria-label="Close menu">×</button></div>
-  <div class="mn-list">`
+  <div class="mn-list">${_sixerSwitch()}`
   + sec('watch', 'Matches', it('🏠', 'Home', "_menuHome('matches')", 'home:matches') + it('🔴', 'Live now', '_menuLive()', 'live', live ? `<em class="live">${live}</em>` : '<em>None</em>')
     + it('📋', 'All matches', "_matchesFilter='all';_menuGo('matches')", 'matches', ms.length ? `<em>${ms.length}</em>` : '') + (night ? it('🌙', 'Latest night', `_menuGo('night/${night}')`, 'night') : '') + it('🎬', 'Highlights', "_menuHome('highlights')", 'home:highlights'))
   + sec('play', 'Play', it('🏏', 'Start a match', "_SM=null;_menuGo('start')", 'start') + it('⚡', 'Quick match', "_menuGo('quick-setup')", 'quick-setup') + it('📝', 'Full setup', "_menuGo('setup')", 'setup')
@@ -13287,8 +13310,16 @@ function _helpTab(tab) {
 .mn-i{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:4px 10px;border:0;border-radius:12px;background:none;color:var(--text);font:inherit;font-size:16px;font-weight:600;text-align:left;text-decoration:none;cursor:pointer;touch-action:manipulation}
 .mn-i i{font-style:normal;font-size:20px;width:28px;text-align:center;flex:none}.mn-i>span{flex:1;min-width:0;overflow-wrap:anywhere}.mn-i em{font-style:normal;font-size:14px;font-weight:700;color:var(--text2)}.mn-i em.live{color:#fff;background:#dc2626;border-radius:9px;padding:1px 8px}
 .mn-i:active,.mn-h:active{background:var(--bg)}.mn-i.on{background:var(--bg);color:var(--brand-text);font-weight:800}
+.sx-row{flex:none;background:var(--bar);padding:2px 12px 6px}
+.sx-sw{display:flex;gap:4px;padding:4px;border-radius:14px;background:rgba(255,255,255,.1)}.mn-list .sx-sw{margin:6px 2px 8px;background:var(--bg);border:1px solid var(--border)}
+.sx-sw>*{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:11px;font:inherit;font-size:16px;font-weight:800;white-space:nowrap}
+.sx-sw>b{background:var(--brand);color:#fff}.sx-sw>button{background:#14265f;color:#ffd23f;cursor:pointer;touch-action:manipulation}.sx-sw img{border-radius:7px;flex:none}
+@media(max-width:360px){.mn-list .sx-sw>*{font-size:14px;gap:5px}.mn-list .sx-sw img{width:22px;height:22px}}
+#sx-cover{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;text-align:center;color:#fff;background:radial-gradient(circle at 50% 38%,#24408f,#0c1638 70%);font-family:var(--font-body);animation:sxIn .2s ease-out}
+#sx-cover img{border-radius:20px;display:block;margin:0 auto 16px}#sx-cover b{display:block;font-size:36px;font-weight:900}#sx-cover i{font-style:normal;color:#ffd23f}#sx-cover small{display:block;margin-top:6px;font-size:16px;opacity:.9}#sx-cover .d{margin-top:22px;opacity:.75}
+@keyframes sxIn{from{opacity:0}}
 .mn-btn{flex:none;background:none;border:0;color:#fff;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;padding:0}
-@media (prefers-reduced-motion:reduce){#cb-more-sheet,#cb-menu{animation:none;transition:none}}
+@media (prefers-reduced-motion:reduce){#cb-more-sheet,#cb-menu,#sx-cover{animation:none;transition:none}}
 </style>
 <div id="cb-more-sheet" style="display:none" onclick="if(event.target===this)closeMenu()"><nav id="cb-menu" role="dialog" aria-modal="true" aria-label="Menu"></nav></div>
 
