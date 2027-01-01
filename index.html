@@ -1125,7 +1125,7 @@ async function renderHighlightsGallery(target) {
       const meta2 = [
         info?.overs ? info.overs+' overs' : '',
         dateStr,
-        info?.winner ? '🏆 '+info.winner+' won' : ''
+        info?.winner ? _resultIcon(info.winner)+' '+_resultText(info.winner) : ''
       ].filter(Boolean).join(' · ');
 
       return `<div style="background:var(--card);border-radius:16px;margin-bottom:16px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08)">
@@ -1282,6 +1282,11 @@ function _matchNeverStarted(m) {
   const t = Date.parse(String(m.created_at).replace(' ', 'T') + 'Z');
   return isFinite(t) && Date.now() - t > 24 * 3600 * 1000;
 }
+// The winner field can also hold "Tied", "Tie" or "Match Abandoned": those are not teams, so never add "won" to them
+function _isWin(w) { return !!w && !/^(tied?|match abandoned)$/i.test(String(w).trim()); }
+function _resultText(w, tail) { return _isWin(w) ? w + (tail || ' won') : /abandon/i.test(w || '') ? 'Match abandoned' : 'Match tied'; }
+function _resultFix(line) { const x = /^(tied?|match abandoned) won\b/i.exec(line || ''); return x ? _resultText(x[1]) : line; }   // the server's own sentence
+function _resultIcon(w) { return _isWin(w) ? '\u{1F3C6}' : /abandon/i.test(w || '') ? '\u{1F327}\uFE0F' : '\u{1F91D}'; }
 function _matchCard(m) {
   const E = _escHtml, id = E(m.match_id);
   const stale = _matchIsStale(m), live = m.status === 'live' && !stale, done = m.status === 'completed', fresh = m.status === 'created', never = _matchNeverStarted(m);
@@ -1292,7 +1297,7 @@ function _matchCard(m) {
   const batting = m.inn2 ? second : m.inn1 ? first : '';
   const row = t => { const i = innOf(t); return `<div class="mc-row${live && batting === t ? ' on' : ''}${done && m.winner === t ? ' won' : ''}"><span class="t">${E(t)}</span>${i ? `<span class="s">${i.runs}/${i.wickets} <small>(${formatOvers(i.balls)})</small></span>` : `<span class="s dim">${done ? '' : 'yet to bat'}</span>`}</div>`; };
   let status = '';
-  if (done) status = m.winner ? `<div class="mc-status done">${E(m.winner)} won</div>` : '<div class="mc-status">Match tied</div>';
+  if (done) status = `<div class="mc-status${_isWin(m.winner) ? ' done' : ''}">${E(_resultText(m.winner))}</div>`;
   else if (live && m.inn2 && m.inn1) { const need = m.inn1.runs + 1 - m.inn2.runs, left = m.overs * 6 - m.inn2.balls; status = `<div class="mc-status live">${E(second)} need ${need} in ${left} ball${left === 1 ? '' : 's'}</div>`; }
   else if (live) status = '<div class="mc-status live">Innings in progress</div>';
   else if (stale) status = '<div class="mc-status">Not finished</div>';
@@ -1923,7 +1928,7 @@ async function _doSetResult(matchId) {
     });
     if(res.error) { showToast('Error: ' + res.error); return; }
     const winner = res.winner;
-    const msg = winner === 'Tied' ? 'Match Tied!' : winner + ' won!';
+    const msg = _resultText(winner);
     showToast('Match ended — ' + msg);
   } catch(e) { showToast('Error: ' + e.message); }
   finally { hideLoader(); }
@@ -2474,7 +2479,7 @@ function _pfMatches(p) {
     const bat = (m.batting || []).filter(b => b.balls || b.how_out).map(b => `${b.runs}${b.how_out ? '' : '*'} (${b.balls})`).join(', ');
     const bowl = (m.bowling || []).filter(b => b.balls).map(b => `${b.wickets}/${b.runs} (${formatOvers(b.balls)})`).join(', ');
     const mine = [bat ? '\u{1F3CF} ' + bat : '', bowl ? '\u{1F3AF} ' + bowl : ''].filter(Boolean).join('  ·  ');
-    const res = live ? '<span style="color:#dc2626;font-weight:800">● LIVE</span>' : m.winner === 'Tie' ? 'Match tied' : m.winner === 'Match Abandoned' ? 'Abandoned' : m.winner ? E(m.winner) + ' won' + (m.my_team ? (m.winner === m.my_team ? ' — <b style="color:var(--brand-text)">you won</b>' : ' — you lost') : '') : '';
+    const res = live ? '<span style="color:#dc2626;font-weight:800">● LIVE</span>' : m.winner && !_isWin(m.winner) ? _resultText(m.winner) : m.winner ? E(m.winner) + ' won' + (m.my_team ? (m.winner === m.my_team ? ' — <b style="color:var(--brand-text)">you won</b>' : ' — you lost') : '') : '';
     return `<div class="pf-card pf-mc" onclick="navigate('${live ? 'live' : 'scorecard'}/${E(m.match_id)}')">
       <div class="pf-when"><span>${E(_matchWhen({ created_at: m.date }))}${m.overs ? ' · ' + E(m.overs) + ' ov' : ''}${m.ground ? ' · ' + E(m.ground) : ''}</span></div>
       ${rows}
@@ -9016,21 +9021,22 @@ function showInningsModal(res) {
   const totalInns = state.match?.total_innings || 2;
   const isLastInnings = currentInn >= totalInns;
   const isTied = isLastInnings && !res.winner;
+  const level = isLastInnings && !_isWin(res.winner);   // the server says "Tied"
   const isSuperOver = state.match?.is_super_over;
   const parentMatchId = state.match?.parent_match_id;
   const nextInn = currentInn + 1;
   const innLabel = ['1st','2nd','3rd','4th'];
 
   if (isSuperOver && isLastInnings) {
-    document.getElementById('inn-icon').textContent = isTied ? '🤝' : '⚡';
-    document.getElementById('inn-title').textContent = isTied ? 'Super Over Tied!' : 'Super Over Complete!';
-    document.getElementById('inn-msg').textContent = res.winner ? `${res.winner} wins the Super Over!` : 'Still level after Super Over!';
-    document.getElementById('inn-btn').textContent = res.winner ? 'View Match Summary' : 'View Summary';
+    document.getElementById('inn-icon').textContent = level ? '🤝' : '⚡';
+    document.getElementById('inn-title').textContent = level ? 'Super Over Tied!' : 'Super Over Complete!';
+    document.getElementById('inn-msg').textContent = !level ? `${res.winner} wins the Super Over!` : 'Still level after Super Over!';
+    document.getElementById('inn-btn').textContent = !level ? 'View Match Summary' : 'View Summary';
   } else if (isLastInnings) {
-    document.getElementById('inn-icon').textContent = isTied ? '🤝' : '\u{1F3C6}';
-    document.getElementById('inn-title').textContent = isTied ? 'Match Tied!' : 'Match Complete!';
-    document.getElementById('inn-msg').textContent = res.winner ? `${res.winner} wins!` : 'Scores are level!';
-    if(res.winner) { try { bcLater('win', { name: res.winner + ' win!' }); } catch(e) {} }   // BC-BURSTS
+    document.getElementById('inn-icon').textContent = level ? '🤝' : '\u{1F3C6}';
+    document.getElementById('inn-title').textContent = level ? 'Match Tied!' : 'Match Complete!';
+    document.getElementById('inn-msg').textContent = !level ? `${res.winner} wins!` : 'Scores are level!';
+    if(!level) { try { bcLater('win', { name: res.winner + ' win!' }); } catch(e) {} }   // BC-BURSTS
     document.getElementById('inn-btn').textContent = 'View Summary';
   } else {
     const nextTeam = nextInn % 2 === 1 ? state.match?.batting_first : (state.match?.batting_first === state.match?.team_a ? state.match?.team_b : state.match?.team_a);
@@ -10214,7 +10220,7 @@ async function _proRender(matchId, onProgress, opts) {
   const bg = (a, b) => { const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, a); g.addColorStop(1, b); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };
   const ease = x => 1 - Math.pow(1 - x, 3);
   const date = m.created_at ? new Date(m.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  const result = lv && lv.status_line && lv.match && lv.match.status === 'completed' ? lv.status_line : (m.winner ? m.winner + ' won' : '');
+  const result = lv && lv.status_line && lv.match && lv.match.status === 'completed' ? _resultFix(lv.status_line) : (m.winner ? _resultText(m.winner) : '');
 
   // ---- 1. intro ----
   await scene(3200, (p, t) => {
@@ -10561,7 +10567,7 @@ async function renderSummary(matchId) {
       apiCall('list_matches'),
       apiCall('get_live_view', {match_id:matchId}).catch(() => null)
     ]);
-    const _resultLine = lvRes && !lvRes.error && lvRes.match && lvRes.match.status === 'completed' && lvRes.status_line ? lvRes.status_line : '';
+    const _resultLine = lvRes && !lvRes.error && lvRes.match && lvRes.match.status === 'completed' && lvRes.status_line ? _resultFix(lvRes.status_line) : '';
     state.allMatches = listRes.matches || [];
     const m = res.match||{};
     const inns = res.innings||[];
@@ -10600,7 +10606,7 @@ async function renderSummary(matchId) {
       <div class="flex-1 overflow-y-auto">
         <div class="bc-band" style="padding:24px 16px 32px">
           <div style="text-align:center;color:#fcd34d;font-size:24px;line-height:32px;font-weight:800;margin-bottom:24px;text-wrap:balance"><span>
-              ${m.super_over_winner ? '\u26a1' : '\u{1F3C6}'} ${m.winner ? (m.super_over_winner ? m.winner+' won (Super Over)' : _escHtml(_resultLine || m.winner+' won')) : 'Match Tied!'}
+              ${m.super_over_winner ? '\u26a1' : _resultIcon(m.winner)} ${m.super_over_winner && _isWin(m.winner) ? _escHtml(m.winner)+' won (Super Over)' : _escHtml(_isWin(m.winner) && _resultLine || _resultText(m.winner))}
             </span>
           </div>
           ${(()=>{
@@ -10614,12 +10620,12 @@ async function renderSummary(matchId) {
             return `<div class="flex justify-between items-start" style="margin-bottom:16px">
             <div style="text-align:center;flex:1">
               <div style="color:#fff;font-weight:700;font-size:16px;margin-bottom:8px">${m.team_a}</div>
-              <div style="color:${m.winner && m.winner !== m.team_a ? 'rgba(255,255,255,.72)' : '#fff'};font-family:var(--font-score);font-weight:700;font-size:40px;line-height:40px">${fmtInn(teamAInn)}</div>
+              <div style="color:${_isWin(m.winner) && m.winner !== m.team_a ? 'rgba(255,255,255,.72)' : '#fff'};font-family:var(--font-score);font-weight:700;font-size:40px;line-height:40px">${fmtInn(teamAInn)}</div>
             </div>
             <div style="color:#9ca3af;font-size:13px;font-weight:600;padding-top:8px">vs</div>
             <div style="text-align:center;flex:1">
               <div style="color:#fff;font-weight:700;font-size:16px;margin-bottom:8px">${m.team_b}</div>
-              <div style="color:${m.winner && m.winner !== m.team_b ? 'rgba(255,255,255,.72)' : '#fff'};font-family:var(--font-score);font-weight:700;font-size:40px;line-height:40px">${fmtInn(teamBInn)}</div>
+              <div style="color:${_isWin(m.winner) && m.winner !== m.team_b ? 'rgba(255,255,255,.72)' : '#fff'};font-family:var(--font-score);font-weight:700;font-size:40px;line-height:40px">${fmtInn(teamBInn)}</div>
             </div>
           </div>`;
           })()}
@@ -10732,7 +10738,7 @@ function shareScorecard() {
   text += '━━━━━━━━━━━━━━━━━━━━━\n';
   text += '*' + matchLabel + '*  •  ' + overs + ' overs\n';
   const winner = matchInfo.winner || lastMatch.winner;
-  if(winner) text += '🏆 *' + winner + ' won*' + (matchInfo.super_over_winner?' (Super Over)':'')+'\n';
+  if(winner) text += _resultIcon(winner) + ' *' + _resultText(winner) + '*' + (matchInfo.super_over_winner?' (Super Over)':'')+'\n';
   text += '━━━━━━━━━━━━━━━━━━━━━\n\n';
 
   const allInns = [];
@@ -10832,7 +10838,7 @@ async function generateScorecardPoster(matchId) {
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 40px -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('\u{1F3C6} ' + (m.winner || 'Match Tied') + (m.winner && m.winner !== 'Tied' ? ' Wins!' : ''), W/2, y+52);
+    ctx.fillText(_resultIcon(m.winner) + ' ' + _resultText(m.winner, ' Wins!'), W/2, y+52);
 
     y = 410;
     for(let i = 0; i < inns.length; i++) {
@@ -10958,7 +10964,7 @@ async function generateScorecardPoster(matchId) {
           await navigator.share({
             files: [file],
             title: m.team_a + ' vs ' + m.team_b + ' Scorecard',
-            text: '\u{1F3CF} ' + (m.winner || 'Match Tied') + (m.winner && m.winner !== 'Tied' ? ' wins!' : '') + ' | Box Cricket Scorer'
+            text: '\u{1F3CF} ' + _resultText(m.winner, ' wins!') + ' | Box Cricket Scorer'
           });
         } catch(e) { if(e.name !== 'AbortError') _downloadPoster(blob); }
       } else {
@@ -11125,7 +11131,7 @@ function _resultCardBlob(md) {
     if (i) ctx.fillText('(' + formatOvers(i.total_balls) + ' ov)', _CARD_R, y + 116);
     ctx.textAlign = 'left'; y += 200;
   });
-  ctx.fillStyle = '#facc15'; _fit(ctx, '🏆 ' + (m.winner ? m.winner + ' won' : 'Match tied'), 936, 64, '900'); ctx.fillText('🏆 ' + (m.winner ? m.winner + ' won' : 'Match tied'), 72, y + 10);
+  ctx.fillStyle = '#facc15'; _fit(ctx, _resultIcon(m.winner) + ' ' + _resultText(m.winner), 936, 64, '900'); ctx.fillText(_resultIcon(m.winner) + ' ' + _resultText(m.winner), 72, y + 10);
   const top = computeMVP(inns)[0];
   if (top) {
     y += 150;
@@ -11522,7 +11528,7 @@ async function renderSeries(seriesId) {
             <span style="font-weight:700;font-size:14px;color:${inn.batting_team===m.winner?'var(--text)':'var(--text2)'}">${inn.batting_team===m.winner?'🏆 ':''} ${inn.batting_team}</span>
             <span style="font-weight:800;font-size:14px;color:var(--text)">${inn.total_runs}/${inn.total_wickets} <span style="font-weight:400;font-size:12px;color:var(--text2)">(${formatOvers(inn.total_balls)})</span></span>
           </div>`).join('')}
-          ${m.winner?`<div style="padding:8px 16px;background:rgba(34,197,94,.1);font-size:12px;font-weight:700;color:var(--brand-text)">🏆 ${m.winner} won</div>`:''}
+          ${m.winner?`<div style="padding:8px 16px;background:rgba(34,197,94,.1);font-size:12px;font-weight:700;color:var(--brand-text)">${_resultIcon(m.winner)} ${_resultText(m.winner)}</div>`:''}
         </div>`;
       }).join('')}
     </div>
@@ -12668,7 +12674,7 @@ function _lvPaint(animate) {
   if(d.projected && isLive) meta.push('Projected <b>' + d.projected + '</b>');
   const prevScore = LV._scoreText; const scoreText = d.innings.map(i => i.runs + '/' + i.wickets).join('|');
   _lvSet('lv-score', teamRow(first) + teamRow(second)
-    + (d.status_line ? `<div class="lv-status ${isDone ? 'done' : (d.need != null ? '' : 'calm')}">${E(d.status_line)}</div>` : '')
+    + (d.status_line ? `<div class="lv-status ${isDone ? 'done' : (d.need != null ? '' : 'calm')}">${E(_resultFix(d.status_line))}</div>` : '')
     + (meta.length ? `<div class="lv-meta">${meta.join(' &nbsp;·&nbsp; ')}</div>` : '') + review);
   if(animate && prevScore !== undefined && prevScore !== scoreText && cur) {
     const el = document.querySelector('#lv-score .lv-team.on .sc'); if(el) { el.classList.remove('lv-tick'); void el.offsetWidth; el.classList.add('lv-tick'); }
