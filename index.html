@@ -2824,6 +2824,7 @@ const SM_CSS = `<style id="sm-css">
 .sm-chip small{display:block;font-size:10px;font-weight:600;opacity:.75;margin-top:-2px}
 .sm-step{display:flex;align-items:center;gap:16px}.sm-step button{width:44px;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:22px;font-weight:800}
 .sm-step b{min-width:34px;text-align:center;font-size:22px;font-weight:900}
+.sm-step2{gap:8px}.sm-step2 b{font-size:18px}.sm-step button:disabled{opacity:.35}.sm-sub{font-size:13px;font-weight:600;color:var(--text2);margin:16px 0 8px}.sm-note{font-size:14px;font-weight:700;margin-top:8px}.sm-warn{font-size:13px;font-weight:600;color:#f59e0b;margin-top:8px}html.light .sm-warn,html:not(.dark) .sm-warn{color:#92400e}
 .sm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;font-size:14px;font-weight:600}
 .sm-row input[type=number]{width:70px;height:38px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:16px;text-align:center}
 .sm-sw2{position:relative;width:48px;height:28px;border-radius:16px;background:var(--border);border:0;flex:none;transition:background .2s}
@@ -2853,7 +2854,7 @@ function _smNew() {
   return { step: 0, dir: 1, a: null, b: null, teams: null, faces: {}, grounds: null, all: null, q: '', shown: [],
     overs: n('bc_sm_overs') || 6, ppt: 0, pptTouched: false, ground: localStorage.getItem('bc_sm_ground') || '',
     common: '', commonBalls: isNaN(n('cricket_common_balls')) ? 3 : n('cricket_common_balls'),
-    retireOn: true, retire: 30, lastMan: true, four: false, more: false, busy: false };
+    retireOn: false, retire: 30, lastMan: false, four: false, more: false, busy: false };
 }
 async function renderStartMatch() {
   if (!_SM) _SM = _smNew();
@@ -2991,6 +2992,72 @@ function _smAll(on) {
   _smSquadList(); _smCount();
 }
 
+/* ---- overs per bowler ----
+   A plan is a list, biggest first; the last number is what everyone else may bowl.
+   [] = no limit, [2] = everyone 2, [2,2,1] = two bowlers up to 2 overs, everyone else 1. Same rules in api-router.js (_bowlPlan). */
+function _bowlPlan(list) {
+  const a = (Array.isArray(list) ? list : []).map(n => Math.floor(+n)).filter(n => n >= 1 && n <= 50).slice(0, 15).sort((x, y) => y - x);
+  while (a.length > 1 && a[a.length - 1] === a[a.length - 2]) a.pop();
+  return a;
+}
+function _planOf(m) { const p = _bowlPlan(m && m.bowler_plan); return p.length ? p : m && m.max_bowler_overs ? [m.max_bowler_overs] : []; }
+const _ovs = n => `${n} over${n === 1 ? '' : 's'}`;
+function _planWords(plan) {
+  if (!plan.length) return 'No limit'; const rest = plan[plan.length - 1];
+  if (plan.length === 1) return `Max ${_ovs(rest)} per bowler`;
+  const by = {}; plan.slice(0, -1).forEach(n => by[n] = (by[n] || 0) + 1);
+  return Object.keys(by).map(Number).sort((x, y) => y - x).map(n => `${by[n]} bowler${by[n] === 1 ? '' : 's'} up to ${_ovs(n)}`).join(', ') + `, everyone else ${rest}`;
+}
+// How many more overs this bowler may bowl, given what the others have bowled.
+function _planLeft(plan, bowlers, name) {
+  if (!plan.length) return 99; const rest = plan[plan.length - 1], me = bowlers.find(b => b.name === name), mine = Math.floor(((me && me.balls) || 0) / 6);
+  const used = bowlers.filter(b => b.name !== name).map(b => Math.ceil((b.balls || 0) / 6));
+  const can = k => k <= rest || used.filter(u => u >= k).length < plan.slice(0, -1).filter(c => c >= k).length;
+  let left = 0; while (left < 50 && can(mine + left + 1)) left++;
+  return left;
+}
+// A full split of the innings, e.g. 7 overs with [2,2,1] -> 2-2-1-1-1
+function _planSplit(plan, overs, n) { const out = []; let left = overs; for (let i = 0; i < n && left > 0; i++) { const c = Math.min(left, plan[Math.min(i, plan.length - 1)]); out.push(c); left -= c; } return { out, left }; }
+// Ready-made mixes that add up exactly to the overs
+function _planIdeas(overs, n) {
+  const all = [];
+  for (let hi = 2; hi <= Math.min(10, overs - 1); hi++) for (let lo = hi - 1; lo >= Math.max(1, hi - 2); lo--) for (let k = 1; k < n; k++) {
+    const r = overs - hi * k; if (r <= 0 || r % lo || k + r / lo > n || k + r / lo < 3) continue;
+    all.push({ split: Array(k).fill(hi).concat(Array(r / lo).fill(lo)), hi, lo });
+  }
+  return all.sort((a, b) => a.hi - b.hi || (a.hi - a.lo) - (b.hi - b.lo) || b.split.length - a.split.length).slice(0, 5).map(x => x.split);
+}
+function _smPlanLoad() {
+  if (_SM.plan) return; let p = null; try { p = JSON.parse(localStorage.getItem('bc_sm_bowlplan')); } catch (e) {}
+  _SM.plan = _bowlPlan(Array.isArray(p) ? p : [parseInt(localStorage.getItem('bc_sm_bowlmax') || '0', 10)]);
+  _SM.mixed = _SM.plan.length > 1;
+}
+function _smPlanSet(p) { _SM.plan = _bowlPlan(p); _smDraw(); }
+function _smMixed() { _SM.mixed = true; if (_SM.plan.length < 2) _SM.plan = _bowlPlan(_planIdeas(_SM.overs, _smPpt())[0] || [2, 1]); _smDraw(); }
+// Steppers: how many bowlers may bowl n overs, and what everyone else gets
+function _smPlanStep(n, d) {
+  const rest = _SM.plan[_SM.plan.length - 1], top = _SM.plan.slice(0, -1);
+  if (n) { if (d > 0) { if (top.length < _smPpt() - 1) top.push(n); } else if (top.length > 1 && top.includes(n)) top.splice(top.indexOf(n), 1); _smPlanSet(top.concat(rest)); return; }
+  const r = rest + d; if (r < 1 || !top.some(x => x > r)) return;
+  _smPlanSet(top.filter(x => x > r).concat(r));
+}
+function _smBowlCard(chip) {
+  _smPlanLoad(); const n = _smPpt(), P = _SM.plan, mixed = _SM.mixed && P.length > 1;
+  const sum = P.length ? _planSplit(P, _SM.overs, n) : null;
+  let h = `<div class="sm-card" id="sm-bowl"><h4>Overs per bowler</h4><div class="sm-chips">${[0, 1, 2, 3, 4].map(k => chip(!mixed && (P[0] || 0) === k, k || 'No limit', `_SM.mixed=false;_smPlanSet([${k}])`)).join('')}${chip(mixed, 'Mixed', '_smMixed()')}</div>`;
+  if (mixed) {
+    const rest = P[P.length - 1], top = P.slice(0, -1), hi = Math.max(top[0], Math.min(_SM.overs <= 12 ? 4 : Math.ceil(_SM.overs / 5) + 1, Math.max(2, _SM.overs - 1)));
+    const ideas = _planIdeas(_SM.overs, n), step = (label, val, k, lo, up) => `<div class="sm-row"><span>${label}</span><span class="sm-step sm-step2"><button onclick="_smPlanStep(${k},-1)" ${lo ? 'disabled' : ''} aria-label="Fewer: ${label}">\u2212</button><b>${val}</b><button onclick="_smPlanStep(${k},1)" ${up ? 'disabled' : ''} aria-label="More: ${label}">+</button></span></div>`;
+    if (ideas.length) h += `<div class="sm-sub">For ${_ovs(_SM.overs)}</div><div class="sm-chips">${ideas.map(x => chip(_bowlPlan(x).join() === P.join(), x.join('-'), `_smPlanSet([${x}])`)).join('')}</div>`;
+    h += `<div class="sm-sub">Or set your own</div>`;
+    for (let k = hi; k > rest; k--) { const c = top.filter(x => x === k).length; h += step(`Bowlers with ${_ovs(k)}`, c, k, !c || top.length === 1, top.length >= n - 1); }
+    h += step('Overs for everyone else', rest, 0, rest <= 1, rest + 1 >= top[0]);
+    h += `<div class="sm-note" id="sm-plan-words">${_planWords(P)}</div>`;
+  }
+  if (sum && sum.left > 0) { const t = _SM.overs - sum.left; h += `<div class="sm-warn">${n} bowlers can bowl only ${_ovs(t)} this way, and the innings is ${_SM.overs}. Allow more overs.</div>`; }
+  return h + '</div>';
+}
+
 /* ---- step 4: the match ---- */
 function _smPpt() { if (_SM.pptTouched) return _SM.ppt; const m = Math.max(_SM.a ? _SM.a.picked.length : 0, _SM.b ? _SM.b.picked.length : 0); return m >= 2 ? m : 6; }
 function _smMatchStep() {
@@ -3010,9 +3077,7 @@ function _smMatchStep() {
     <div class="sm-card"><h4>Overs</h4><div class="sm-chips">${OV.map(o => chip(_SM.overs === o, o, `_SM.overs=${o};_smDraw()`)).join('')}
       ${OV.includes(_SM.overs) ? '' : chip(true, _SM.overs, '')}</div>
       <div class="sm-row" style="padding-bottom:0"><span style="color:var(--text2);font-weight:600">Other number</span><input type="number" inputmode="numeric" min="1" max="50" placeholder="${_SM.overs}" onchange="const v=parseInt(this.value,10);if(v>=1&&v<=50){_SM.overs=v;_smDraw()}"></div></div>
-    <div class="sm-card"><h4>Overs per bowler</h4><div class="sm-chips">${(() => { if (_SM.bmax == null) _SM.bmax = parseInt(localStorage.getItem('bc_sm_bowlmax') || '0', 10) || 0;
-      return [0, 1, 2, 3, 4].map(n => chip(_SM.bmax === n, n ? n : 'No limit', `_SM.bmax=${n};_smDraw()`)).join(''); })()}</div>
-      ${_SM.bmax && _SM.bmax * _smPpt() < _SM.overs ? `<div style="font-size:12.5px;color:#f59e0b;margin-top:8px">${_smPpt()} bowlers \u00d7 ${_SM.bmax} = ${_SM.bmax * _smPpt()} overs, fewer than ${_SM.overs}. Pick a higher limit.</div>` : ''}</div>
+    ${_smBowlCard(chip)}
     <div class="sm-card"><h4>Players per side</h4><div class="sm-step"><button onclick="_SM.ppt=Math.max(2,_smPpt()-1);_SM.pptTouched=true;_smDraw()" aria-label="Fewer">−</button><b id="sm-ppt">${_smPpt()}</b><button onclick="_SM.ppt=Math.min(15,_smPpt()+1);_SM.pptTouched=true;_smDraw()" aria-label="More">+</button>
 </div>
       <div style="font-size:12.5px;color:var(--text2);margin-top:8px">All out after ${_smPpt() - 1} wicket${_smPpt() === 2 ? '' : 's'}${_SM.lastMan ? ', or the last man can bat on alone' : ''}</div></div>
@@ -3041,12 +3106,12 @@ async function _smCreate() {
       team_a: A.name, team_b: B.name, overs: _SM.overs, players_per_team: _smPpt(),
       retire_at: _SM.retireOn ? _SM.retire : 0, last_man_batting: _SM.lastMan, four_innings: _SM.four,
       team_a_players: A.picked.filter(n => _smK(n) !== _smK(_SM.common)), team_b_players: B.picked.filter(n => _smK(n) !== _smK(_SM.common)),
-      common_player: _SM.common || null, common_player_balls: _SM.common ? _SM.commonBalls : 0, max_bowler_overs: _SM.bmax || 0,
+      common_player: _SM.common || null, common_player_balls: _SM.common ? _SM.commonBalls : 0, max_bowler_overs: _SM.plan[0] || 0, bowler_plan: _SM.plan,
       ground: _SM.ground ? { name: _SM.ground, lat: null, lng: null } : null
     });
     if (res && res.match_id) {
       if (A.picked.length >= 2) saveTeam(A.name, A.picked); if (B.picked.length >= 2) saveTeam(B.name, B.picked);
-      localStorage.setItem('bc_sm_overs', String(_SM.overs)); localStorage.setItem('bc_sm_bowlmax', String(_SM.bmax || 0)); if (_SM.ground) localStorage.setItem('bc_sm_ground', _SM.ground);
+      localStorage.setItem('bc_sm_overs', String(_SM.overs)); localStorage.setItem('bc_sm_bowlplan', JSON.stringify(_SM.plan)); if (_SM.ground) localStorage.setItem('bc_sm_ground', _SM.ground);
       if (_SM.common) { localStorage.setItem('cricket_default_common', _SM.common); localStorage.setItem('cricket_common_balls', String(_SM.commonBalls)); }
       if (res.invite_code) showToast('Co-scorer code: ' + res.invite_code, 5000);
       _SM = null; navigate('toss/' + res.match_id); return;
@@ -8859,13 +8924,13 @@ function showBowlerPicker() {
     <button onclick="document.getElementById('modal-bowler').style.display='none';undoLastBall()" class="w-full p-3 rounded-lg font-bold mb-3 active:scale-95" style="background:#fee2e2;color:#dc2626;touch-action:manipulation">
       ↩ Undo Last Ball
     </button>` +
-  (() => { const lim = state.match?.max_bowler_overs || 0;
-    const hint = lim ? `<div class="text-xs font-semibold mb-2" style="color:var(--text2)">Max ${lim} over${lim === 1 ? '' : 's'} per bowler</div>` : '';
-    return hint + bowlers.map(b => { const done = lim && (b.balls || 0) >= lim * 6;
-    return done
+  (() => { const plan = _planOf(state.match), lim = plan.length;
+    const hint = lim ? `<div class="text-xs font-semibold mb-2" style="color:var(--text2)">${_planWords(plan)}</div>` : '';
+    return hint + bowlers.map(b => { const left = _planLeft(plan, bowlers, b.name);
+    return left < 1
       ? `<div class="w-full p-3 rounded-lg text-left font-medium mb-1" style="background:var(--bg);opacity:.45">${b.name} <span class="text-sm" style="color:var(--text2)">${formatOvers(b.balls)}-${b.runs}-${b.wickets} \u00b7 overs done</span></div>`
       : `<button onclick="pickBowler('${b.name.replace(/'/g,"\\'")}')" class="w-full p-3 rounded-lg text-left font-medium active:scale-95 mb-1" style="background:var(--bg);touch-action:manipulation">
-      ${b.name} ${b.balls>0?`<span style="color:var(--text2)" class="text-sm">${formatOvers(b.balls)}-${b.runs}-${b.wickets}${lim ? ' \u00b7 ' + (lim - Math.floor(b.balls / 6)) + ' left' : ''}</span>`:''}
+      ${b.name} ${b.balls>0?`<span style="color:var(--text2)" class="text-sm">${formatOvers(b.balls)}-${b.runs}-${b.wickets}${lim ? ' \u00b7 ' + left + ' left' : ''}</span>`:''}
     </button>`; }).join(''); })() + `
     <div class="mt-2 pt-2 border-t" style="border-color:var(--border)">
       <div class="text-xs font-semibold mb-1" style="color:var(--text2)">New bowler</div>
